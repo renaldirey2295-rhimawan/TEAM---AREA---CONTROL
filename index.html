@@ -5400,10 +5400,16 @@ input,select,textarea{
   box-shadow:0 12px 32px rgba(24,49,83,.16);position:relative;color:#fff;
 }
 .presentation-slide{
-  width:100%;height:100%;padding:5.2% 6%;display:flex;flex-direction:column;
-  justify-content:center;gap:2%;box-sizing:border-box;
+  width:100%;height:100%;min-height:0;padding:5.2% 6%;display:flex;flex-direction:column;
+  justify-content:flex-start;gap:2%;box-sizing:border-box;overflow-y:auto;overflow-x:hidden;
+  overscroll-behavior:contain;-webkit-overflow-scrolling:touch;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.45) transparent;
   background:radial-gradient(circle at 90% 8%,rgba(92,151,205,.22),transparent 30%),linear-gradient(135deg,#183153,#203f65);
 }
+.presentation-slide::-webkit-scrollbar{width:7px}
+.presentation-slide::-webkit-scrollbar-thumb{background:rgba(255,255,255,.38);border-radius:10px}
+.presentation-slide>*{flex-shrink:0}
+.presentation-slide .presentation-grid,.presentation-slide .presentation-list{flex-shrink:0}
+
 .presentation-eyebrow{font-size:clamp(10px,1vw,15px);letter-spacing:2px;text-transform:uppercase;color:#a9c8e8;font-weight:800}
 .presentation-title{font-size:clamp(24px,3.4vw,48px);line-height:1.12;font-weight:850;color:#fff;margin:0}
 .presentation-subtitle{font-size:clamp(12px,1.3vw,19px);color:#d4e2f1;margin:0}
@@ -5451,6 +5457,7 @@ let __presentationIndex=0;
 let __presentationLoaded=false;
 let __presentationFullscreen=null;
 let __presentationStoreOptionsLoaded=false;
+let __presentationBuildingPerStore=false;
 
 function initPresentationCenter(){
   const monthA=$('presentationMonthA');
@@ -5473,6 +5480,7 @@ async function loadPresentationStores(){
     const sel=$('presentationStore');
     if(!sel)return;
     const current=sel.value||'ALL';
+    window.__presentationStoreCache=(r.data||[]).map(x=>x.store).filter(Boolean);
     sel.innerHTML='<option value="ALL">SEMUA STORE</option>'+(r.data||[]).map(x=>
       `<option value="${escapeAttr(x.store)}">${escapeHtml(x.store)}</option>`
     ).join('');
@@ -5519,6 +5527,11 @@ function presentationMetric(label,value,note){
   return `<div class="presentation-metric"><small>${escapeHtml(label)}</small><strong>${escapeHtml(String(value))}</strong>${note?`<div class="presentation-note">${escapeHtml(note)}</div>`:''}</div>`;
 }
 
+function monthLabelForDeck(value){
+  const p=String(value||'').split('-').map(Number);
+  return p.length===2&&p[0]&&p[1]?new Date(p[0],p[1]-1,1).toLocaleDateString('id-ID',{month:'long',year:'numeric'}):String(value||'');
+}
+
 async function generateIntegratedPresentation(){
   const btn=$('presentationGenerateBtn');
   const status=$('presentationStatus');
@@ -5529,6 +5542,41 @@ async function generateIntegratedPresentation(){
 
   if(!monthA||!monthB){toast('Pilih kedua bulan yang akan dibandingkan.');return;}
   if(monthA===monthB){toast('Pilih dua bulan yang berbeda.');return;}
+
+  // ALL STORE berarti presentasi berurutan per store, bukan angka gabungan.
+  if(store==='ALL'&&!__presentationBuildingPerStore){
+    const select=$('presentationStore');
+    const original=select?select.value:'ALL';
+    const storeNames=[...new Set((Array.isArray(window.__presentationStoreCache)?window.__presentationStoreCache:[]))];
+    let names=storeNames;
+    if(!names.length){
+      const storeResult=await apiGet('stores');
+      names=(storeResult.data||[]).map(x=>x.store).filter(Boolean);
+    }
+    if(!names.length){toast('Daftar store belum tersedia.');return;}
+    __presentationBuildingPerStore=true;
+    const combined=[];
+    const failed=[];
+    try{
+      for(const name of names){
+        if(select)select.value=name;
+        await generateIntegratedPresentation();
+        if(__presentationSlides.length){
+          combined.push(presentationSlide('STORE REVIEW · '+escapeHtml(name),escapeHtml(monthLabelForDeck(monthA))+' vs '+escapeHtml(monthLabelForDeck(monthB)),'<p class="presentation-note">Detail performa store '+escapeHtml(name)+'</p>','PER STORE'));
+          combined.push(...__presentationSlides);
+        }else failed.push(name);
+      }
+      __presentationSlides=combined;
+      __presentationIndex=0;
+      if($('presentationWorkspace'))$('presentationWorkspace').classList.remove('hidden');
+      if($('presentationDeckTitle'))$('presentationDeckTitle').textContent='MONTHLY COMPARISON · PER STORE';
+      if($('presentationDeckMeta'))$('presentationDeckMeta').textContent=monthA+' vs '+monthB+' · '+names.length+' store';
+      renderPresentationSlide();
+      if(status)status.textContent='Presentasi per store berhasil dibuat: '+names.length+' store.'+(failed.length?' Gagal: '+failed.join(', '):'');
+    }catch(err){if(status)status.textContent='Gagal membuat presentasi per store: '+err.message;}
+    finally{__presentationBuildingPerStore=false;if(select)select.value=original;if(btn){btn.disabled=false;btn.textContent='✨ Generate Presentasi';}}
+    return;
+  }
 
   const rangeA=presentationMonthRange(monthA);
   const rangeB=presentationMonthRange(monthB);
