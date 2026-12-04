@@ -1331,7 +1331,7 @@ button.btn:not(:disabled):hover{filter:saturate(1.12);box-shadow:0 7px 15px rgba
           </div>
           <div class="field">
             <label>STORE</label>
-            <select id="presentationStore"><option value="ALL">SEMUA STORE</option></select>
+            <select id="presentationStore"><option value="">Memuat daftar store...</option></select>
           </div>
           <div class="field">
             <label>KATEGORI WASTE</label>
@@ -5479,12 +5479,13 @@ async function loadPresentationStores(){
     const r=await apiGet('stores');
     const sel=$('presentationStore');
     if(!sel)return;
-    const current=sel.value||'ALL';
-    window.__presentationStoreCache=(r.data||[]).map(x=>x.store).filter(Boolean);
-    sel.innerHTML='<option value="ALL">SEMUA STORE</option>'+(r.data||[]).map(x=>
-      `<option value="${escapeAttr(x.store)}">${escapeHtml(x.store)}</option>`
+    const stores=[...new Set((r.data||[]).map(x=>String(x.store||'').trim()).filter(Boolean))];
+    window.__presentationStoreCache=stores;
+    sel.innerHTML=stores.map(name=>
+      `<option value="${escapeAttr(name)}">${escapeHtml(name)}</option>`
     ).join('');
-    sel.value=current;
+    if(!stores.length){sel.innerHTML='<option value="">Store tidak tersedia</option>';return;}
+    if(!stores.includes(sel.value))sel.value=stores[0];
     __presentationStoreOptionsLoaded=true;
   }catch(err){toast('Gagal memuat daftar Store: '+err.message);}
 }
@@ -5537,55 +5538,21 @@ async function generateIntegratedPresentation(){
   const status=$('presentationStatus');
   const monthA=$('presentationMonthA')?.value||'';
   const monthB=$('presentationMonthB')?.value||'';
-  const store=$('presentationStore')?.value||'ALL';
+  const store=$('presentationStore')?.value||'';
   const category=$('presentationWasteCategory')?.value||'BOTH';
 
   if(!monthA||!monthB){toast('Pilih kedua bulan yang akan dibandingkan.');return;}
   if(monthA===monthB){toast('Pilih dua bulan yang berbeda.');return;}
-
-  // ALL STORE berarti presentasi berurutan per store, bukan angka gabungan.
-  if(store==='ALL'&&!__presentationBuildingPerStore){
-    const select=$('presentationStore');
-    const original=select?select.value:'ALL';
-    const storeNames=[...new Set((Array.isArray(window.__presentationStoreCache)?window.__presentationStoreCache:[]))];
-    let names=storeNames;
-    if(!names.length){
-      const storeResult=await apiGet('stores');
-      names=(storeResult.data||[]).map(x=>x.store).filter(Boolean);
-    }
-    if(!names.length){toast('Daftar store belum tersedia.');return;}
-    __presentationBuildingPerStore=true;
-    const combined=[];
-    const failed=[];
-    try{
-      for(const name of names){
-        if(select)select.value=name;
-        await generateIntegratedPresentation();
-        if(__presentationSlides.length){
-          combined.push(presentationSlide('STORE REVIEW · '+escapeHtml(name),escapeHtml(monthLabelForDeck(monthA))+' vs '+escapeHtml(monthLabelForDeck(monthB)),'<p class="presentation-note">Detail performa store '+escapeHtml(name)+'</p>','PER STORE'));
-          combined.push(...__presentationSlides);
-        }else failed.push(name);
-      }
-      __presentationSlides=combined;
-      __presentationIndex=0;
-      if($('presentationWorkspace'))$('presentationWorkspace').classList.remove('hidden');
-      if($('presentationDeckTitle'))$('presentationDeckTitle').textContent='MONTHLY COMPARISON · PER STORE';
-      if($('presentationDeckMeta'))$('presentationDeckMeta').textContent=monthA+' vs '+monthB+' · '+names.length+' store';
-      renderPresentationSlide();
-      if(status)status.textContent='Presentasi per store berhasil dibuat: '+names.length+' store.'+(failed.length?' Gagal: '+failed.join(', '):'');
-    }catch(err){if(status)status.textContent='Gagal membuat presentasi per store: '+err.message;}
-    finally{__presentationBuildingPerStore=false;if(select)select.value=original;if(btn){btn.disabled=false;btn.textContent='✨ Generate Presentasi';}}
-    return;
-  }
+  if(!store){toast('Pilih satu store terlebih dahulu.');return;}
 
   const rangeA=presentationMonthRange(monthA);
   const rangeB=presentationMonthRange(monthB);
-  const storeParam=store==='ALL'?'ALL':store;
+  const storeParam=store;
   const monthLabel=value=>{
     const p=value.split('-').map(Number);
     return new Date(p[0],p[1]-1,1).toLocaleDateString('id-ID',{month:'long',year:'numeric'});
   };
-  const storeMatch=v=>store==='ALL'||canonicalStore(v)===canonicalStore(store);
+  const storeMatch=v=>canonicalStore(v)===canonicalStore(store);
   if(btn){btn.disabled=true;btn.textContent='⏳ Membandingkan...';}
   if(status)status.textContent='Mengambil data untuk '+monthLabel(monthA)+' dan '+monthLabel(monthB)+'...';
 
@@ -5674,7 +5641,7 @@ async function generateIntegratedPresentation(){
     const wasteA=wasteSnapshotData,wasteB=wasteSnapshotData;
     const soldSummaryA=soldA.summary||{},soldSummaryB=soldB.summary||{};
     const soldMetricsA=soldOutMetrics(soldA),soldMetricsB=soldOutMetrics(soldB);
-    const storeLabel=store==='ALL'?'SEMUA STORE':store;
+    const storeLabel=store;
     const fmtChange=(a,b)=>a===0?(b===0?'0%':'+100%'):((b-a)/Math.abs(a)*100).toFixed(1).replace('.',',')+'%';
     const diffLabel=(a,b)=>{const d=b-a;return (d>0?'+':'')+presentationNumber(d);};
     const metricCompare=(label,a,b,formatter,note)=>presentationMetric(label,formatter(b),monthLabel(monthA)+': '+formatter(a)+' · '+monthLabel(monthB)+': '+formatter(b)+' · Perubahan '+fmtChange(a,b));
@@ -5735,7 +5702,7 @@ async function generateIntegratedPresentation(){
     __presentationSlides=slides;
     __presentationIndex=0;
     $('presentationWorkspace').classList.remove('hidden');
-    $('presentationDeckTitle').textContent='MONTHLY COMPARISON REVIEW';
+    $('presentationDeckTitle').textContent='MONTHLY COMPARISON REVIEW · '+storeLabel;
     $('presentationDeckMeta').textContent=monthLabel(monthA)+' vs '+monthLabel(monthB)+' · '+storeLabel+' · Generated '+new Date().toLocaleString('id-ID');
     renderPresentationSlide();
     if(status)status.textContent='Presentasi perbandingan berhasil dibuat ('+slides.length+' slide). '+(warnings.length?'Catatan sumber: '+warnings.join(' | '):'Semua sumber data berhasil dibaca.');
