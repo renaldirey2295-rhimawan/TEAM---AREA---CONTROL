@@ -5457,6 +5457,7 @@ let __presentationIndex=0;
 let __presentationLoaded=false;
 let __presentationFullscreen=null;
 let __presentationStoreOptionsLoaded=false;
+let __presentationStoreLoadPromise=null;
 let __presentationBuildingPerStore=false;
 
 function initPresentationCenter(){
@@ -5474,20 +5475,50 @@ function initPresentationCenter(){
   if(!__presentationStoreOptionsLoaded) loadPresentationStores();
 }
 
-async function loadPresentationStores(){
-  try{
-    const r=await apiGet('stores');
-    const sel=$('presentationStore');
-    if(!sel)return;
-    const stores=[...new Set((r.data||[]).map(x=>String(x.store||'').trim()).filter(Boolean))];
-    window.__presentationStoreCache=stores;
-    sel.innerHTML=stores.map(name=>
-      `<option value="${escapeAttr(name)}">${escapeHtml(name)}</option>`
-    ).join('');
-    if(!stores.length){sel.innerHTML='<option value="">Store tidak tersedia</option>';return;}
-    if(!stores.includes(sel.value))sel.value=stores[0];
-    __presentationStoreOptionsLoaded=true;
-  }catch(err){toast('Gagal memuat daftar Store: '+err.message);}
+async function loadPresentationStores(forceRefresh=false){
+  const sel=$('presentationStore');
+  if(!sel)return [];
+  if(__presentationStoreLoadPromise && !forceRefresh) return __presentationStoreLoadPromise;
+
+  __presentationStoreLoadPromise=(async()=>{
+    const previous=sel.value;
+    sel.disabled=true;
+    sel.innerHTML='<option value="">Memuat daftar store...</option>';
+    try{
+      // Gunakan MASTER STORE yang sudah dimuat aplikasi. Jangan membuat
+      // request apiGet('stores') kedua khusus Presentation Center.
+      let master=Array.isArray(activeStoreMaster) ? activeStoreMaster : [];
+      if(forceRefresh || !master.length){
+        if(typeof refreshActiveStoreMaster==='function') master=await refreshActiveStoreMaster();
+        else {
+          const r=await apiGet('stores');
+          master=(r.data||[]).map(x=>({id:String(x.id||''),store:String(x.store||'').trim(),status:String(x.status||'ACTIVE').toUpperCase()})).filter(x=>x.store&&x.status==='ACTIVE');
+        }
+      }
+      const stores=[...new Set(master.filter(x=>String(x.status||'ACTIVE').toUpperCase()==='ACTIVE').map(x=>String(x.store||'').trim()).filter(Boolean))];
+      window.__presentationStoreCache=stores;
+      if(!stores.length){
+        sel.innerHTML='<option value="">Tidak ada store aktif</option>';
+        __presentationStoreOptionsLoaded=false;
+        return [];
+      }
+      sel.innerHTML='<option value="">Pilih Store</option>'+stores.map(name=>`<option value="${escapeAttr(name)}">${escapeHtml(name)}</option>`).join('');
+      sel.value=stores.includes(previous)?previous:stores[0];
+      __presentationStoreOptionsLoaded=true;
+      return stores;
+    }catch(err){
+      sel.innerHTML='<option value="">Gagal memuat store — klik untuk coba lagi</option>';
+      sel.disabled=false;
+      sel.onfocus=()=>{sel.onfocus=null;loadPresentationStores(true);};
+      __presentationStoreOptionsLoaded=false;
+      toast('Gagal memuat daftar Store: '+err.message);
+      return [];
+    }finally{
+      sel.disabled=false;
+      __presentationStoreLoadPromise=null;
+    }
+  })();
+  return __presentationStoreLoadPromise;
 }
 
 function presentationMonthRange(month){
