@@ -492,6 +492,10 @@ button.btn:not(:disabled):hover{filter:saturate(1.12);box-shadow:0 7px 15px rgba
         <button data-page="soldout" onclick="showPage('soldout')"><span class="nav-icon">⊘</span><span>Rekap Sold Out</span></button>
       </div>
       <div class="nav-group">
+        <div class="nav-group-title">PRESENTATION</div>
+        <button data-page="presentation" onclick="showPage('presentation')"><span class="nav-icon">▣</span><span>Presentation Center</span></button>
+      </div>
+      <div class="nav-group">
         <div class="nav-group-title">ADMIN</div>
         <button data-page="admin" onclick="showPage('admin')"><span class="nav-icon">🛡</span><span>Admin Control</span></button>
       </div>
@@ -1303,6 +1307,65 @@ button.btn:not(:disabled):hover{filter:saturate(1.12);box-shadow:0 7px 15px rgba
       <div id="swDetail" class="card hidden" style="margin-top:16px"></div>
     </section>
 
+    <section id="page-presentation" class="page-section hidden">
+      <div class="hero">
+        <h2>▣ PRESENTATION CENTER</h2>
+        <p>Buat presentasi review operasional otomatis dari data aktual System Area Control.</p>
+      </div>
+
+      <div class="card presentation-setup">
+        <div class="card-head">
+          <div>
+            <h3>⚙️ Pengaturan Presentasi</h3>
+            <div class="small">Pilih dua bulan untuk dibandingkan. Presentasi akan menampilkan perubahan kinerja antarperiode berdasarkan data operasional.</div>
+          </div>
+        </div>
+        <div class="form-grid" style="margin-top:14px">
+          <div class="field">
+            <label>BULAN PERTAMA</label>
+            <input id="presentationMonthA" type="month">
+          </div>
+          <div class="field">
+            <label>BULAN KEDUA</label>
+            <input id="presentationMonthB" type="month">
+          </div>
+          <div class="field">
+            <label>STORE</label>
+            <select id="presentationStore"><option value="ALL">SEMUA STORE</option></select>
+          </div>
+          <div class="field">
+            <label>KATEGORI WASTE</label>
+            <select id="presentationWasteCategory">
+              <option value="BOTH">RM/WIP + ISP</option>
+              <option value="RM/WIP">RM/WIP</option>
+              <option value="ISP">ISP</option>
+            </select>
+          </div>
+          <div class="field" style="display:flex;align-items:end">
+            <button class="btn btn-primary" id="presentationGenerateBtn" style="width:100%" onclick="generateIntegratedPresentation()">✨ Generate Presentasi</button>
+          </div>
+        </div>
+        <div id="presentationStatus" class="small" style="margin-top:10px">Pilih bulan pertama dan kedua, lalu tekan Generate Presentasi.</div>
+      </div>
+
+      <div id="presentationWorkspace" class="hidden" style="margin-top:16px">
+        <div class="card" style="padding:12px;margin-bottom:12px">
+          <div style="display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap">
+            <div><b id="presentationDeckTitle">Monthly Operational Review</b><div class="small" id="presentationDeckMeta">Data terintegrasi</div></div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <button class="btn btn-light" onclick="presentationPrev()">← Sebelumnya</button>
+              <span class="badge" id="presentationSlideCount">Slide 1 / 8</span>
+              <button class="btn btn-light" onclick="presentationNext()">Berikutnya →</button>
+              <button class="btn btn-primary" onclick="startPresentationMode()">⛶ Presentasi Full Screen</button>
+            </div>
+          </div>
+        </div>
+        <div id="presentationSlideStage" class="presentation-stage"></div>
+        <div id="presentationThumbs" class="presentation-thumbs"></div>
+        <div class="small" style="margin-top:8px">Gunakan tombol navigasi atau tombol panah kiri/kanan pada keyboard. Full Screen untuk mode meeting.</div>
+      </div>
+    </section>
+
     <section id="page-admin" class="page-section hidden">
       <div class="hero">
         <h2>🛡️ ADMIN — Pusat Approval</h2>
@@ -1761,6 +1824,7 @@ function showPage(page){
   });
 
   if(page==='dashboard') loadDashboard();
+  if(page==='presentation') initPresentationCenter();
   if(page==='sales'){ $('salesDate').value=todayISO(); loadSalesHistory(); }
   if(page==='waste'){ initWastePage(); loadWasteHistory(); }
   if(page==='maintenance'){ loadMaintenanceHistory(); }
@@ -5326,6 +5390,375 @@ input,select,textarea{
     observer.observe(document.body,{childList:true,subtree:true,characterData:true});
   }
 })();
+</script>
+
+
+<style id="v210-presentation-center">
+.presentation-stage{
+  width:100%;aspect-ratio:16/9;min-height:420px;max-height:760px;
+  background:#183153;border-radius:18px;overflow:hidden;
+  box-shadow:0 12px 32px rgba(24,49,83,.16);position:relative;color:#fff;
+}
+.presentation-slide{
+  width:100%;height:100%;padding:5.2% 6%;display:flex;flex-direction:column;
+  justify-content:center;gap:2%;box-sizing:border-box;
+  background:radial-gradient(circle at 90% 8%,rgba(92,151,205,.22),transparent 30%),linear-gradient(135deg,#183153,#203f65);
+}
+.presentation-eyebrow{font-size:clamp(10px,1vw,15px);letter-spacing:2px;text-transform:uppercase;color:#a9c8e8;font-weight:800}
+.presentation-title{font-size:clamp(24px,3.4vw,48px);line-height:1.12;font-weight:850;color:#fff;margin:0}
+.presentation-subtitle{font-size:clamp(12px,1.3vw,19px);color:#d4e2f1;margin:0}
+.presentation-rule{height:3px;width:72px;background:#72b8e8;border-radius:9px;margin:8px 0}
+.presentation-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:12px}
+.presentation-metric{background:rgba(255,255,255,.10);border:1px solid rgba(255,255,255,.16);border-radius:13px;padding:16px;min-width:0}
+.presentation-metric small{display:block;color:#bdd2e7;font-size:clamp(9px,.9vw,13px);font-weight:700;text-transform:uppercase;letter-spacing:.6px}
+.presentation-metric strong{display:block;color:#fff;font-size:clamp(18px,2.2vw,32px);font-weight:850;margin-top:7px;overflow-wrap:anywhere}
+.presentation-note{color:#d1dfed;font-size:clamp(10px,1vw,14px);line-height:1.5}
+.presentation-list{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px}
+.presentation-list-item{padding:11px 13px;border-radius:10px;background:rgba(255,255,255,.09);border:1px solid rgba(255,255,255,.12);font-size:clamp(11px,1vw,15px)}
+.presentation-bars{display:flex;flex-direction:column;gap:12px;margin-top:12px}
+.presentation-bar-row{display:grid;grid-template-columns:minmax(90px,22%) 1fr auto;gap:10px;align-items:center;font-size:clamp(10px,1vw,14px)}
+.presentation-bar-track{height:13px;border-radius:99px;background:rgba(255,255,255,.14);overflow:hidden}
+.presentation-bar-fill{height:100%;border-radius:99px;background:linear-gradient(90deg,#72b8e8,#9bd9c2)}
+.presentation-thumbs{display:flex;gap:8px;overflow-x:auto;padding:10px 2px}
+.presentation-thumb{flex:0 0 110px;border:1px solid #d8e2ee;border-radius:9px;background:#f8fafc;padding:9px;text-align:left;color:#34445b;font-size:11px;cursor:pointer}
+.presentation-thumb.active{border:2px solid #3678c7;background:#eaf2ff;font-weight:800}
+.presentation-fullscreen{
+  position:fixed;inset:0;z-index:99999;background:#10243d;display:flex;align-items:center;justify-content:center;padding:2vw;
+}
+.presentation-fullscreen .presentation-stage{width:min(96vw,calc(96vh * 16 / 9));height:auto;max-height:96vh;aspect-ratio:16/9}
+.presentation-fullscreen-close{position:absolute;top:16px;right:18px;z-index:2;background:#fff;color:#183153;border:0;border-radius:9px;padding:10px 14px;font-weight:800;cursor:pointer}
+.presentation-fullscreen-nav{position:absolute;bottom:18px;left:50%;transform:translateX(-50%);display:flex;gap:10px;z-index:2}
+.presentation-fullscreen-nav button{background:rgba(255,255,255,.94);color:#183153;border:0;border-radius:9px;padding:10px 16px;font-weight:800;cursor:pointer}
+@media(max-width:760px){
+ .presentation-stage{min-height:300px}
+ .presentation-slide{padding:6%}
+ .presentation-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+ .presentation-metric{padding:10px}
+ .presentation-list{grid-template-columns:1fr}
+ .presentation-fullscreen{padding:0}
+ .presentation-fullscreen .presentation-stage{width:100vw;height:auto;max-height:none;border-radius:0}
+}
+@media print{
+ body *{visibility:hidden!important}
+ #presentationPrintArea,#presentationPrintArea *{visibility:visible!important}
+ #presentationPrintArea{position:absolute;left:0;top:0;width:100%}
+}
+</style>
+
+<script id="v210-presentation-center-js">
+let __presentationSlides=[];
+let __presentationIndex=0;
+let __presentationLoaded=false;
+let __presentationFullscreen=null;
+let __presentationStoreOptionsLoaded=false;
+
+function initPresentationCenter(){
+  const monthA=$('presentationMonthA');
+  const monthB=$('presentationMonthB');
+  if(monthA&&!monthA.value){
+    const d=new Date();
+    const prev=new Date(d.getFullYear(),d.getMonth()-1,1);
+    monthA.value=prev.getFullYear()+'-'+String(prev.getMonth()+1).padStart(2,'0');
+  }
+  if(monthB&&!monthB.value){
+    const d=new Date();
+    monthB.value=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');
+  }
+  if(!__presentationStoreOptionsLoaded) loadPresentationStores();
+}
+
+async function loadPresentationStores(){
+  try{
+    const r=await apiGet('stores');
+    const sel=$('presentationStore');
+    if(!sel)return;
+    const current=sel.value||'ALL';
+    sel.innerHTML='<option value="ALL">SEMUA STORE</option>'+(r.data||[]).map(x=>
+      `<option value="${escapeAttr(x.store)}">${escapeHtml(x.store)}</option>`
+    ).join('');
+    sel.value=current;
+    __presentationStoreOptionsLoaded=true;
+  }catch(err){toast('Gagal memuat daftar Store: '+err.message);}
+}
+
+function presentationMonthRange(month){
+  const p=String(month||'').split('-').map(Number);
+  if(p.length!==2||!p[0]||!p[1])throw new Error('Periode bulan belum valid.');
+  const start=new Date(p[0],p[1]-1,1);
+  const end=new Date(p[0],p[1],0);
+  const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+  return {from:iso(start),to:iso(end),label:start.toLocaleDateString('id-ID',{month:'long',year:'numeric'})};
+}
+
+function presentationNumber(n){
+  return Number(n||0).toLocaleString('id-ID',{maximumFractionDigits:2});
+}
+function presentationRupiah(n){
+  return 'Rp '+Number(n||0).toLocaleString('id-ID',{maximumFractionDigits:0});
+}
+function presentationDateKey(v){
+  if(!v)return '';
+  if(v instanceof Date&&!isNaN(v))return v.getFullYear()+'-'+String(v.getMonth()+1).padStart(2,'0')+'-'+String(v.getDate()).padStart(2,'0');
+  const s=String(v).trim();
+  if(/^\d{4}-\d{2}-\d{2}/.test(s))return s.slice(0,10);
+  let m=s.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})$/);
+  if(m)return m[3]+'-'+String(m[2]).padStart(2,'0')+'-'+String(m[1]).padStart(2,'0');
+  const d=new Date(s);
+  return isNaN(d)?'':d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+}
+function presentationSlide(title,subtitle,body,eyebrow){
+  return `<div class="presentation-slide">
+    <div class="presentation-eyebrow">${escapeHtml(eyebrow||'SYSTEM AREA CONTROL · OPERATIONAL REVIEW')}</div>
+    <h2 class="presentation-title">${title}</h2>
+    <div class="presentation-rule"></div>
+    <p class="presentation-subtitle">${subtitle||''}</p>
+    ${body||''}
+  </div>`;
+}
+function presentationMetric(label,value,note){
+  return `<div class="presentation-metric"><small>${escapeHtml(label)}</small><strong>${escapeHtml(String(value))}</strong>${note?`<div class="presentation-note">${escapeHtml(note)}</div>`:''}</div>`;
+}
+
+async function generateIntegratedPresentation(){
+  const btn=$('presentationGenerateBtn');
+  const status=$('presentationStatus');
+  const monthA=$('presentationMonthA')?.value||'';
+  const monthB=$('presentationMonthB')?.value||'';
+  const store=$('presentationStore')?.value||'ALL';
+  const category=$('presentationWasteCategory')?.value||'BOTH';
+
+  if(!monthA||!monthB){toast('Pilih kedua bulan yang akan dibandingkan.');return;}
+  if(monthA===monthB){toast('Pilih dua bulan yang berbeda.');return;}
+
+  const rangeA=presentationMonthRange(monthA);
+  const rangeB=presentationMonthRange(monthB);
+  const storeParam=store==='ALL'?'ALL':store;
+  const monthLabel=value=>{
+    const p=value.split('-').map(Number);
+    return new Date(p[0],p[1]-1,1).toLocaleDateString('id-ID',{month:'long',year:'numeric'});
+  };
+  const storeMatch=v=>store==='ALL'||canonicalStore(v)===canonicalStore(store);
+  if(btn){btn.disabled=true;btn.textContent='⏳ Membandingkan...';}
+  if(status)status.textContent='Mengambil data untuk '+monthLabel(monthA)+' dan '+monthLabel(monthB)+'...';
+
+  try{
+    const tasks=[
+      apiGet('externalSalesDashboard',{month:monthA,store:storeParam}),
+      apiGet('externalSalesDashboard',{month:monthB,store:storeParam}),
+      apiGet('wasteDashboard',{store:storeParam,role:'PUBLIC',userStore:'',category:'RM/WIP'}),
+      apiGet('wasteDashboard',{store:storeParam,role:'PUBLIC',userStore:'',category:'ISP'}),
+      apiGet('data',{module:'kpi'}),
+      apiGet('data',{module:'maintenance'}),
+      apiGet('soldoutSummary',{store:storeParam,from:rangeA.from,to:rangeA.to,limit:5000}),
+      apiGet('soldoutSummary',{store:storeParam,from:rangeB.from,to:rangeB.to,limit:5000})
+    ];
+    const results=await Promise.allSettled(tasks);
+    const pick=i=>results[i].status==='fulfilled'?results[i].value:null;
+    const salesA=pick(0)||{},salesB=pick(1)||{};
+    const wasteRM=pick(2)||{},wasteISP=pick(3)||{};
+    const kpiRaw=pick(4)||{},maintRaw=pick(5)||{};
+    const soldA=pick(6)||{},soldB=pick(7)||{};
+    const warnings=[];
+    results.forEach((r,i)=>{if(r.status==='rejected')warnings.push(['Sales '+monthLabel(monthA),'Sales '+monthLabel(monthB),'Waste RM/WIP','Waste ISP','KPI','Maintenance','Sold Out '+monthLabel(monthA),'Sold Out '+monthLabel(monthB)][i]+': '+(r.reason?.message||'gagal dimuat'));});
+
+    function aggregateWaste(range){
+      const source=[...(wasteRM.allRows||[]),...(wasteISP.allRows||[])];
+      const rows=source.filter(x=>{
+        if(!storeMatch(x.store||x.namaStore))return false;
+        const a=presentationDateKey(x.periodeMulai),b=presentationDateKey(x.periodeAkhir||x.periodeMulai);
+        if(!a||!b||b<range.from||a>range.to)return false;
+        return category==='BOTH'||(category==='RM/WIP'?(wasteRM.allRows||[]).includes(x):(wasteISP.allRows||[]).includes(x));
+      });
+      const byItem={};let total=0;
+      rows.forEach(x=>{
+        const key=[canonicalStore(x.store||x.namaStore),String(x.kode||'').toUpperCase(),String(x.namaBarang||'').toUpperCase(),String(x.satuan||'').toUpperCase()].join('|');
+        if(!byItem[key])byItem[key]={store:x.namaStore||x.store||'-',code:x.kode||'',name:x.namaBarang||'-',unit:x.satuan||'',qty:0};
+        byItem[key].qty+=Number(x.totalWaste||0);
+        total+=Number(x.totalWaste||0);
+      });
+      return {total:total,byItem:byItem,top:Object.values(byItem).sort((a,b)=>b.qty-a.qty).slice(0,5)};
+    }
+    function salesMetrics(s){
+      const summary=s.summary||{},rows=s.rows||[];
+      const nett=Number(summary.nett||0),gross=Number(summary.gross||0);
+      const days=new Set(rows.map(x=>x.date).filter(Boolean)).size;
+      return {nett:nett,gross:gross,count:Number(summary.count||rows.length||0),average:days?nett/days:0};
+    }
+    function rowsForMonth(raw,range){
+      const headers=raw.headers||[];
+      return (raw.data||raw.rows||[]).map(row=>{
+        if(!Array.isArray(row))return row;
+        const o={};headers.forEach((h,i)=>o[historyHeaderKey(h)]=row[i]);return o;
+      }).filter(x=>{
+        if(!storeMatch(x.store||x.namaStore))return false;
+        const d=presentationDateKey(x.tanggalInput||x.tanggal||x.tanggalLapor);
+        return d&&d>=range.from&&d<=range.to;
+      });
+    }
+    function kpiMonthCount(month){
+      const headers=kpiRaw.headers||[];
+      const rows=(kpiRaw.data||kpiRaw.rows||[]).map(row=>{
+        if(!Array.isArray(row))return row;
+        const o={};headers.forEach((h,i)=>o[historyHeaderKey(h)]=row[i]);return o;
+      }).filter(x=>storeMatch(x.store||x.namaStore));
+      const p=month.split('-'),target=new Date(Number(p[0]),Number(p[1])-1,1).toLocaleDateString('id-ID',{month:'long'}).toLowerCase();
+      return rows.filter(x=>{
+        const m=String(x.bulan||'').toLowerCase(),y=String(x.tahun||'');
+        return (m===target||m===p[1]||m===String(Number(p[1])))&&y===p[0];
+      }).length;
+    }
+
+    const salesMetricsA=salesMetrics(salesA),salesMetricsB=salesMetrics(salesB);
+    const wasteA=aggregateWaste(rangeA),wasteB=aggregateWaste(rangeB);
+    const maintA=rowsForMonth(maintRaw,rangeA),maintB=rowsForMonth(maintRaw,rangeB);
+    const openCount=rows=>rows.filter(x=>!['COMPLETED','SELESAI','CLOSED'].includes(String(x.status||'').toUpperCase())).length;
+    const soldSummaryA=soldA.summary||{},soldSummaryB=soldB.summary||{};
+    const storeLabel=store==='ALL'?'SEMUA STORE':store;
+    const fmtChange=(a,b)=>a===0?(b===0?'0%':'+100%'):((b-a)/Math.abs(a)*100).toFixed(1).replace('.',',')+'%';
+    const diffLabel=(a,b)=>{const d=b-a;return (d>0?'+':'')+presentationNumber(d);};
+    const metricCompare=(label,a,b,formatter,note)=>presentationMetric(label,formatter(b),monthLabel(monthA)+': '+formatter(a)+' · '+monthLabel(monthB)+': '+formatter(b)+' · Perubahan '+fmtChange(a,b));
+    const comparisonGrid=(items)=>`<div class="presentation-grid">${items.join('')}</div>`;
+    const slides=[];
+
+    slides.push(presentationSlide('MONTHLY PERFORMANCE COMPARISON',
+      escapeHtml(monthLabel(monthA))+' vs '+escapeHtml(monthLabel(monthB))+' · '+escapeHtml(storeLabel),
+      `${comparisonGrid([
+        metricCompare('SALES NETT',salesMetricsA.nett,salesMetricsB.nett,presentationRupiah),
+        metricCompare('TOTAL WASTE',wasteA.total,wasteB.total,presentationNumber),
+        metricCompare('SOLD OUT DAYS',Number(soldSummaryA.totalSoldOutDays||0),Number(soldSummaryB.totalSoldOutDays||0),presentationNumber)
+      ])}
+      <div class="presentation-note" style="margin-top:22px">AREA MANAGEMENT · SYSTEM AREA CONTROL<br>Perbandingan dua bulan · Dibuat ${new Date().toLocaleString('id-ID')}</div>`,
+      'SARI RASA GROUP · AREA OPERATIONAL'));
+
+    slides.push(presentationSlide('EXECUTIVE COMPARISON','Ringkasan perubahan indikator utama antarbulan.',
+      comparisonGrid([
+        metricCompare('SALES GROSS',salesMetricsA.gross,salesMetricsB.gross,presentationRupiah),
+        metricCompare('SALES NETT',salesMetricsA.nett,salesMetricsB.nett,presentationRupiah),
+        metricCompare('AVG SALES / HARI',salesMetricsA.average,salesMetricsB.average,presentationRupiah),
+        metricCompare('TOTAL WASTE',wasteA.total,wasteB.total,presentationNumber),
+        metricCompare('MAINTENANCE OPEN',openCount(maintA),openCount(maintB),presentationNumber),
+        metricCompare('MAINTENANCE SELESAI',maintA.length-openCount(maintA),maintB.length-openCount(maintB),presentationNumber)
+      ])+'<p class="presentation-note" style="margin-top:15px">Persentase perubahan dihitung dari bulan pertama ke bulan kedua. Nilai negatif berarti penurunan angka indikator.</p>'));
+
+    slides.push(presentationSlide('SALES PERFORMANCE COMPARISON','Sumber: SALES CONTROL V3 · SALES DATABASE',
+      comparisonGrid([
+        metricCompare('SALES NETT',salesMetricsA.nett,salesMetricsB.nett,presentationRupiah),
+        metricCompare('SALES GROSS',salesMetricsA.gross,salesMetricsB.gross,presentationRupiah),
+        metricCompare('AVG SALES / HARI',salesMetricsA.average,salesMetricsB.average,presentationRupiah)
+      ])+`<div class="presentation-list"><div class="presentation-list-item">${escapeHtml(monthLabel(monthA))}<br><b>${presentationNumber(salesMetricsA.count)} record</b></div><div class="presentation-list-item">${escapeHtml(monthLabel(monthB))}<br><b>${presentationNumber(salesMetricsB.count)} record</b></div></div>`));
+
+    const allWasteKeys=new Set([...Object.keys(wasteA.byItem),...Object.keys(wasteB.byItem)]);
+    const wasteCompare=[...allWasteKeys].map(k=>{
+      const a=wasteA.byItem[k],b=wasteB.byItem[k],base=a||b;
+      return {...base,a:a?a.qty:0,b:b?b.qty:0,diff:(b?b.qty:0)-(a?a.qty:0)};
+    }).sort((a,b)=>Math.abs(b.diff)-Math.abs(a.diff)).slice(0,8);
+    const wasteRowsHtml=wasteCompare.length?wasteCompare.map(x=>`<div class="presentation-bar-row"><span>${escapeHtml(x.name)}</span><div class="presentation-bar-track"><div class="presentation-bar-fill" style="width:${Math.max(2,Math.max(x.a,x.b)/Math.max(...wasteCompare.map(y=>Math.max(y.a,y.b)),1)*100)}%"></div></div><b>${presentationNumber(x.a)} → ${presentationNumber(x.b)} ${escapeHtml(x.unit)}</b></div>`).join(''):'<div class="presentation-note">Tidak ada data Waste pada kedua bulan terpilih.</div>';
+    slides.push(presentationSlide('WASTE PERFORMANCE COMPARISON',
+      escapeHtml(monthLabel(monthA))+' vs '+escapeHtml(monthLabel(monthB))+' · '+escapeHtml(category),
+      comparisonGrid([
+        metricCompare('TOTAL WASTE',wasteA.total,wasteB.total,presentationNumber),
+        metricCompare('ITEM UNIK',Object.keys(wasteA.byItem).length,Object.keys(wasteB.byItem).length,presentationNumber),
+        presentationMetric('PERUBAHAN TOTAL',diffLabel(wasteA.total,wasteB.total),fmtChange(wasteA.total,wasteB.total))
+      ])+`<h3 style="color:#fff;margin:16px 0 0">PERBANDINGAN ITEM WASTE</h3><div class="presentation-bars">${wasteRowsHtml}</div>
+      <p class="presentation-note" style="margin-top:10px">Data periode yang terpecah dalam satu bulan dijumlahkan berdasarkan Store, kode, nama item, dan satuan.</p>`));
+
+    slides.push(presentationSlide('KPI STORE COMPARISON','Sumber: KPI history · perbandingan jumlah unggahan dokumen.',
+      comparisonGrid([
+        metricCompare('UPLOAD KPI',kpiMonthCount(monthA),kpiMonthCount(monthB),presentationNumber),
+        presentationMetric('BULAN PERTAMA',monthLabel(monthA)),
+        presentationMetric('BULAN KEDUA',monthLabel(monthB))
+      ])+'<p class="presentation-note" style="margin-top:18px">Sumber KPI yang tersedia berupa histori unggahan dokumen. Slide ini membandingkan jumlah unggahan, bukan nilai penilaian KPI.</p>'));
+
+    slides.push(presentationSlide('SOLD OUT COMPARISON','Sumber: REKAP SOLD OUT DETAIL',
+      comparisonGrid([
+        metricCompare('TOTAL ITEM',Number(soldSummaryA.totalItems||0),Number(soldSummaryB.totalItems||0),presentationNumber),
+        metricCompare('STORE-ITEM',Number(soldSummaryA.totalStoreItems||0),Number(soldSummaryB.totalStoreItems||0),presentationNumber),
+        metricCompare('SOLD OUT DAYS',Number(soldSummaryA.totalSoldOutDays||0),Number(soldSummaryB.totalSoldOutDays||0),presentationNumber),
+        metricCompare('CRITICAL',Number(soldSummaryA.critical||0),Number(soldSummaryB.critical||0),presentationNumber)
+      ])+`<div class="presentation-list"><div class="presentation-list-item">${escapeHtml(monthLabel(monthA))}<br>${rangeA.from} – ${rangeA.to}</div><div class="presentation-list-item">${escapeHtml(monthLabel(monthB))}<br>${rangeB.from} – ${rangeB.to}</div></div>`));
+
+    slides.push(presentationSlide('MAINTENANCE COMPARISON','Sumber: Maintenance history · berdasarkan tanggal input.',
+      comparisonGrid([
+        metricCompare('TOTAL REQUEST',maintA.length,maintB.length,presentationNumber),
+        metricCompare('OPEN / PROSES',openCount(maintA),openCount(maintB),presentationNumber),
+        metricCompare('SELESAI',maintA.length-openCount(maintA),maintB.length-openCount(maintB),presentationNumber)
+      ])+'<p class="presentation-note" style="margin-top:18px">Status selain COMPLETED / SELESAI / CLOSED dihitung sebagai masih terbuka atau dalam proses.</p>'));
+
+    slides.push(presentationSlide('OPERATIONAL ACTION PLAN','Gunakan perubahan antarbulan untuk menentukan fokus tindak lanjut.',
+      `<div class="presentation-list">
+        <div class="presentation-list-item"><b>SALES</b><br>Telusuri perubahan Sales Nett dan rata-rata harian.</div>
+        <div class="presentation-list-item"><b>WASTE</b><br>Prioritaskan item dengan kenaikan Waste terbesar.</div>
+        <div class="presentation-list-item"><b>SOLD OUT</b><br>Bandingkan frekuensi dan item kritis.</div>
+        <div class="presentation-list-item"><b>MAINTENANCE</b><br>Evaluasi perubahan request terbuka dan penyelesaiannya.</div>
+      </div><p class="presentation-note" style="margin-top:18px">Arah tindak lanjut adalah bahan diskusi; penyebab operasional tetap perlu diverifikasi.</p>`));
+
+    __presentationSlides=slides;
+    __presentationIndex=0;
+    $('presentationWorkspace').classList.remove('hidden');
+    $('presentationDeckTitle').textContent='MONTHLY COMPARISON REVIEW';
+    $('presentationDeckMeta').textContent=monthLabel(monthA)+' vs '+monthLabel(monthB)+' · '+storeLabel+' · Generated '+new Date().toLocaleString('id-ID');
+    renderPresentationSlide();
+    if(status)status.textContent='Presentasi perbandingan berhasil dibuat ('+slides.length+' slide). '+(warnings.length?'Catatan sumber: '+warnings.join(' | '):'Semua sumber data berhasil dibaca.');
+  }catch(err){
+    if(status)status.textContent='Gagal membuat presentasi: '+err.message;
+    toast('Presentation Center: '+err.message);
+  }finally{
+    if(btn){btn.disabled=false;btn.textContent='✨ Generate Presentasi';}
+  }
+}
+
+function renderPresentationSlide(){
+  if(!__presentationSlides.length)return;
+  const stage=$('presentationSlideStage');
+  if(stage)stage.innerHTML=__presentationSlides[__presentationIndex];
+  const count=$('presentationSlideCount');
+  if(count)count.textContent='Slide '+(__presentationIndex+1)+' / '+__presentationSlides.length;
+  const thumbs=$('presentationThumbs');
+  if(thumbs)thumbs.innerHTML=__presentationSlides.map((s,i)=>
+    `<button class="presentation-thumb ${i===__presentationIndex?'active':''}" onclick="goPresentationSlide(${i})">${i+1}. ${['Cover','Executive Summary','Sales','Waste','KPI Store','Sold Out','Maintenance','Closing'][i]||'Slide'}</button>`
+  ).join('');
+}
+function goPresentationSlide(i){
+  if(i<0||i>=__presentationSlides.length)return;
+  __presentationIndex=i;renderPresentationSlide();
+  if(__presentationFullscreen)renderFullscreenSlide();
+}
+function presentationPrev(){goPresentationSlide(__presentationIndex-1);}
+function presentationNext(){goPresentationSlide(__presentationIndex+1);}
+
+function renderFullscreenSlide(){
+  if(!__presentationFullscreen)return;
+  const stage=__presentationFullscreen.querySelector('.presentation-stage');
+  if(stage)stage.innerHTML=__presentationSlides[__presentationIndex];
+  const counter=__presentationFullscreen.querySelector('.presentation-fs-count');
+  if(counter)counter.textContent='Slide '+(__presentationIndex+1)+' / '+__presentationSlides.length;
+}
+function startPresentationMode(){
+  if(!__presentationSlides.length){toast('Generate presentasi terlebih dahulu.');return;}
+  if(__presentationFullscreen)return;
+  const root=document.createElement('div');
+  root.className='presentation-fullscreen';
+  root.innerHTML=`<button class="presentation-fullscreen-close" onclick="closePresentationMode()">✕ Tutup</button>
+    <div class="presentation-stage"></div>
+    <div class="presentation-fullscreen-nav">
+      <button onclick="presentationPrev()">←</button>
+      <span class="presentation-fs-count" style="background:#fff;color:#183153;padding:10px 14px;border-radius:9px;font-weight:800">Slide 1 / ${__presentationSlides.length}</span>
+      <button onclick="presentationNext()">→</button>
+    </div>`;
+  document.body.appendChild(root);__presentationFullscreen=root;
+  renderFullscreenSlide();
+  document.addEventListener('keydown',presentationKeyHandler);
+}
+function closePresentationMode(){
+  if(!__presentationFullscreen)return;
+  __presentationFullscreen.remove();__presentationFullscreen=null;
+  document.removeEventListener('keydown',presentationKeyHandler);
+}
+function presentationKeyHandler(e){
+  if(e.key==='ArrowRight'||e.key==='PageDown'){e.preventDefault();presentationNext();}
+  else if(e.key==='ArrowLeft'||e.key==='PageUp'){e.preventDefault();presentationPrev();}
+  else if(e.key==='Escape'){closePresentationMode();}
+}
 </script>
 
 </body>
