@@ -864,6 +864,51 @@ button.btn:not(:disabled):hover{filter:saturate(1.12);box-shadow:0 7px 15px rgba
       <div class="card" style="margin-top:16px">
         <div class="card-head">
           <div>
+            <h3>📊 Compare Waste Berdasarkan Bulan</h3>
+            <div class="small">Bandingkan total Waste antarbulan berdasarkan Store, kategori, dan item. Data dari beberapa periode dalam bulan yang sama akan dijumlahkan.</div>
+          </div>
+        </div>
+        <div class="form-grid" style="margin:12px 0">
+          <div class="field">
+            <label>BULAN PERTAMA</label>
+            <input id="wasteCompareMonthA" type="month">
+          </div>
+          <div class="field">
+            <label>BULAN KEDUA</label>
+            <input id="wasteCompareMonthB" type="month">
+          </div>
+          <div class="field">
+            <label>STORE</label>
+            <select id="wasteCompareStore">
+              <option value="ALL">SEMUA STORE</option>
+              <option value="CITYWALK">CITYWALK</option>
+              <option value="CITRA TOWER">CITRA TOWER</option>
+              <option value="MENTENG">MENTENG</option>
+              <option value="TEST STORE">TEST STORE</option>
+              <option value="SKS CIBUBUR">SKS CIBUBUR</option>
+              <option value="AEON SENTUL">AEON SENTUL</option>
+            </select>
+          </div>
+          <div class="field" style="display:flex;align-items:end">
+            <button class="btn btn-primary" style="width:100%" onclick="compareWasteByMonth()">🔎 Compare Waste</button>
+          </div>
+        </div>
+        <div id="wasteCompareSummary" class="small" style="margin:4px 0 12px">Pilih dua bulan, lalu tekan Compare Waste.</div>
+        <div class="table-wrap">
+          <table style="min-width:1100px">
+            <thead><tr>
+              <th>STORE</th><th>KODE</th><th>NAMA BARANG</th><th>SATUAN</th>
+              <th>TOTAL WASTE BULAN 1</th><th>TOTAL WASTE BULAN 2</th>
+              <th>SELISIH</th><th>PERUBAHAN %</th><th>KETERANGAN</th>
+            </tr></thead>
+            <tbody id="wasteCompareBody"><tr><td colspan="9" class="empty">Belum ada hasil perbandingan.</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card" style="margin-top:16px">
+        <div class="card-head">
+          <div>
             <h3>🛡️ Hak Akses</h3>
             <div class="small">Input Waste tetap dilakukan pada link Waste Control perusahaan. WT AM hanya membaca data.</div>
           </div>
@@ -2001,6 +2046,12 @@ function syncWasteCategoryFromHistory(){
 }
 
 function initWastePage(){
+  const now=new Date();
+  const currentMonth=now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0');
+  const previousDate=new Date(now.getFullYear(),now.getMonth()-1,1);
+  const previousMonth=previousDate.getFullYear()+'-'+String(previousDate.getMonth()+1).padStart(2,'0');
+  if($('wasteCompareMonthA')&&!$('wasteCompareMonthA').value)$('wasteCompareMonthA').value=previousMonth;
+  if($('wasteCompareMonthB')&&!$('wasteCompareMonthB').value)$('wasteCompareMonthB').value=currentMonth;
   const select = $('wtWasteStore');
   if(!select) return;
 
@@ -2454,6 +2505,113 @@ function __renderWasteHistory(){
     }).join('')
     :'<tr><td colspan="6" class="empty">Tidak ada data Waste pada rentang tanggal dan Store yang dipilih.</td></tr>';
 }
+function __wasteMonthBounds(monthValue){
+  if(!monthValue || !/^\d{4}-\d{2}$/.test(monthValue)) return null;
+  const parts=monthValue.split('-').map(Number);
+  const start=new Date(parts[0],parts[1]-1,1);
+  const end=new Date(parts[0],parts[1],0);
+  return {start:start,end:end};
+}
+
+function __wastePeriodOverlapsMonth(row, bounds){
+  const start=__wasteParseDate(row.periodeMulai);
+  const end=__wasteParseDate(row.periodeAkhir||row.periodeMulai);
+  if(!start || !end) return false;
+  return end.getTime()>=bounds.start.getTime() && start.getTime()<=bounds.end.getTime();
+}
+
+function __wasteAggregateMonth(rows, bounds, selectedStore){
+  const grouped={};
+  rows.forEach(function(row){
+    const rawStore=row.store||row.storeName||row.namaStore||row.namastore||row.namaToko||'';
+    const storeKey=canonicalStore(rawStore);
+    if(selectedStore && selectedStore!=='ALL' && storeKey!==canonicalStore(selectedStore)) return;
+    if(!__wastePeriodOverlapsMonth(row,bounds)) return;
+
+    const code=String(row.kode||'').trim();
+    const name=String(row.namaBarang||'').trim();
+    const unit=String(row.satuan||'').trim();
+    const key=[storeKey,code.toUpperCase(),name.toUpperCase(),unit.toUpperCase()].join('|');
+
+    if(!grouped[key]){
+      grouped[key]={
+        store:row.namaStore||row.storeName||row.namastore||row.namaToko||row.store||'-',
+        kode:code,namaBarang:name,satuan:unit,total:0
+      };
+    }
+    grouped[key].total+=Number(row.totalWaste||0);
+  });
+  return grouped;
+}
+
+function compareWasteByMonth(){
+  const monthA=$('wasteCompareMonthA')?.value||'';
+  const monthB=$('wasteCompareMonthB')?.value||'';
+  const body=$('wasteCompareBody');
+  const summary=$('wasteCompareSummary');
+  if(!monthA||!monthB){
+    toast('Pilih bulan pertama dan bulan kedua terlebih dahulu.');
+    return;
+  }
+  if(monthA===monthB){
+    toast('Pilih dua bulan yang berbeda untuk dibandingkan.');
+    return;
+  }
+  if(!Array.isArray(window.__wasteHistoryRows)||!window.__wasteHistoryRows.length){
+    toast('History Waste belum dimuat. Muat ulang History Waste terlebih dahulu.');
+    loadWasteHistory();
+    return;
+  }
+
+  const selectedStore=$('wasteCompareStore')?.value||'ALL';
+  const boundsA=__wasteMonthBounds(monthA);
+  const boundsB=__wasteMonthBounds(monthB);
+  const rows=window.__wasteHistoryRows;
+  const a=__wasteAggregateMonth(rows,boundsA,selectedStore);
+  const b=__wasteAggregateMonth(rows,boundsB,selectedStore);
+  const keys=Array.from(new Set(Object.keys(a).concat(Object.keys(b))));
+  const merged=keys.map(key=>{
+    const left=a[key],right=b[key],base=left||right;
+    const valueA=left?left.total:0;
+    const valueB=right?right.total:0;
+    const diff=valueB-valueA;
+    const pct=valueA!==0?(diff/Math.abs(valueA))*100:(valueB>0?100:0);
+    return {
+      store:base.store,kode:base.kode,namaBarang:base.namaBarang,satuan:base.satuan,
+      valueA:valueA,valueB:valueB,diff:diff,pct:pct,
+      status:diff>0?'NAIK':diff<0?'TURUN':'TETAP'
+    };
+  }).sort((x,y)=>Math.abs(y.diff)-Math.abs(x.diff));
+
+  const totalA=merged.reduce((sum,x)=>sum+x.valueA,0);
+  const totalB=merged.reduce((sum,x)=>sum+x.valueB,0);
+  const totalDiff=totalB-totalA;
+  const totalPct=totalA!==0?(totalDiff/Math.abs(totalA))*100:(totalB>0?100:0);
+  const fmt=n=>Number(n||0).toLocaleString('id-ID',{maximumFractionDigits:2});
+  const monthLabel=value=>{
+    const p=value.split('-').map(Number);
+    return new Date(p[0],p[1]-1,1).toLocaleDateString('id-ID',{month:'long',year:'numeric'});
+  };
+  const storeLabel=selectedStore==='ALL'?'Semua Store':selectedStore;
+  if(summary){
+    summary.textContent=`${getSelectedWasteCategory()} · ${storeLabel} · ${monthLabel(monthA)}: ${fmt(totalA)} · ${monthLabel(monthB)}: ${fmt(totalB)} · Selisih: ${totalDiff>0?'+':''}${fmt(totalDiff)} (${totalPct.toFixed(1).replace('.',',')}%). ${merged.length} item dibandingkan.`;
+  }
+  if(body){
+    body.innerHTML=merged.length?merged.map(x=>`
+      <tr>
+        <td>${escapeHtml(x.store)}</td>
+        <td><b>${escapeHtml(x.kode||'-')}</b></td>
+        <td>${escapeHtml(x.namaBarang||'-')}</td>
+        <td>${escapeHtml(x.satuan||'-')}</td>
+        <td>${fmt(x.valueA)}</td>
+        <td>${fmt(x.valueB)}</td>
+        <td style="font-weight:800;color:${x.diff>0?'#d52f3e':x.diff<0?'#16845b':'inherit'}">${x.diff>0?'+':''}${fmt(x.diff)}</td>
+        <td style="font-weight:800;color:${x.diff>0?'#d52f3e':x.diff<0?'#16845b':'inherit'}">${x.pct.toFixed(1).replace('.',',')}%</td>
+        <td><b>${x.status}</b></td>
+      </tr>`).join(''):'<tr><td colspan="9" class="empty">Tidak ada data Waste pada dua bulan dan Store yang dipilih.</td></tr>';
+  }
+}
+
 async function loadWasteHistory(){
   if(!state.user)return;
   try{
