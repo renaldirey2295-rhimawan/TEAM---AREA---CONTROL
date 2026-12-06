@@ -4276,6 +4276,12 @@ function showPage(page){
   }
   document.querySelectorAll('.page-section').forEach(x=>x.classList.add('hidden'));
   const target=__el('page-'+page);if(target)target.classList.remove('hidden');
+
+  // Presentation Center: init harus dipanggil dari showPage final
+  // karena fungsi showPage di bawah ini menimpa definisi showPage lama.
+  if(page==='presentation' && typeof initPresentationCenter==='function'){
+    initPresentationCenter();
+  }
 }
 
 
@@ -5596,8 +5602,10 @@ async function generateIntegratedPresentation(){
     salesUrl.searchParams.set('store',storeParam);
     const tasks=[
       fetch(salesUrl.toString(),{method:'GET',mode:'cors',cache:'no-store'}).then(async response=>{const raw=await response.text();let data;try{data=JSON.parse(raw);}catch(e){throw new Error('Respons API Sales bukan JSON.');}if(!response.ok||data.success===false)throw new Error(data.error||data.message||'Sales gagal dimuat.');return data;}),
-      apiGet('wasteDashboard',{store:storeParam,role:'PUBLIC',userStore:'',category:'RM/WIP'}),
-      apiGet('wasteDashboard',{store:storeParam,role:'PUBLIC',userStore:'',category:'ISP'}),
+      // Ambil histori per kategori melalui action wasteData yang sama
+      // dengan menu History Waste; ini memungkinkan agregasi per bulan.
+      apiGet('wasteData',{store:storeParam,role:'PUBLIC',userStore:'',limit:5000,category:'RM/WIP'}),
+      apiGet('wasteData',{store:storeParam,role:'PUBLIC',userStore:'',limit:5000,category:'ISP'}),
       apiGet('soldoutSummary',{store:storeParam,from:rangeA.from,to:rangeA.to,limit:5000}),
       apiGet('soldoutSummary',{store:storeParam,from:rangeB.from,to:rangeB.to,limit:5000})
     ];
@@ -5621,19 +5629,44 @@ async function generateIntegratedPresentation(){
     const salesB={summary:{nett:Number(salesRow[4]||0),target:Number(salesRow[5]||0),tc:Number(salesRow[13]||0),averageCheck:Number(salesRow[14]||0)},rows:[]};
     if(!salesChosen) warnings.push('Sales Comparison: baris untuk store '+store+' tidak ditemukan.');
 
-    function wasteSnapshot(rm,isp){
-      const chosen=category==='RM/WIP'?[rm]:category==='ISP'?[isp]:[rm,isp];
-      const summaries=chosen.map(x=>x.summary||{});
-      const total=summaries.reduce((n,x)=>n+Number(x.totalWaste||0),0);
-      const unique=summaries.reduce((n,x)=>n+Number(x.uniqueItems||0),0);
-      const transactions=summaries.reduce((n,x)=>n+Number(x.totalTransactions||0),0);
-      const top=chosen.flatMap(x=>(x.top10||[]).map(v=>({name:v.name||'-',code:v.code||'',unit:v.unit||'',qty:Number(v.waste||0),store:v.store||store||'-',frequency:0})))
-        .sort((a,b)=>b.qty-a.qty).slice(0,10);
-      const frequent=chosen.flatMap(x=>(x.frequent||[]).map(v=>({name:v.name||'-',code:v.code||'',unit:v.unit||'',qty:Number(v.totalWaste||0),store:v.store||store||'-',frequency:Number(v.periods||0)})))
-        .sort((a,b)=>b.frequency-a.frequency||b.qty-a.qty).slice(0,10);
-      const periods=summaries.map(x=>x.latestPeriod).filter(Boolean);
-      return {total,unique,records:transactions,top,frequent,latestPeriod:[...new Set(periods)].join(' / ')||'-'};
+    function wasteRows(response){
+      if(Array.isArray(response?.allRows)) return response.allRows;
+      if(Array.isArray(response?.data)) return response.data;
+      if(Array.isArray(response?.rows)) return response.rows;
+      return [];
     }
+    function aggregateWasteMonth(rmResponse,ispResponse,monthValue){
+      const bounds=__wasteMonthBounds(monthValue);
+      const selectedCategories=category==='RM/WIP'?['RM/WIP']:category==='ISP'?['ISP']:['RM/WIP','ISP'];
+      const sources=[];
+      if(selectedCategories.includes('RM/WIP')) sources.push(...wasteRows(rmResponse));
+      if(selectedCategories.includes('ISP')) sources.push(...wasteRows(ispResponse));
+      const grouped={};
+      sources.forEach(row=>{
+        const rawStore=row.store||row.storeName||row.namaStore||row.namastore||row.namaToko||'';
+        if(store!=='ALL' && canonicalStore(rawStore)!==canonicalStore(store)) return;
+        if(!bounds || !__wastePeriodOverlapsMonth(row,bounds)) return;
+        const code=String(row.kode||row.kodeBarang||row.kodeMaterial||'').trim();
+        const name=String(row.namaBarang||row.namaMaterial||row.name||'-').trim();
+        const unit=String(row.satuan||row.unit||'').trim();
+        const key=[canonicalStore(rawStore),code.toUpperCase(),name.toUpperCase(),unit.toUpperCase()].join('|');
+        if(!grouped[key]) grouped[key]={store:rawStore||store,name,code,unit,qty:0,frequency:0};
+        grouped[key].qty+=Number(row.totalWaste||row.waste||row.qty||row.jumlahWaste||0);
+        grouped[key].frequency+=1;
+      });
+      const items=Object.values(grouped);
+      const total=items.reduce((sum,x)=>sum+x.qty,0);
+      return {
+        total,
+        unique:items.length,
+        records:items.reduce((sum,x)=>sum+x.frequency,0),
+        top:items.slice().sort((a,b)=>b.qty-a.qty).slice(0,10),
+        frequent:items.slice().sort((a,b)=>b.frequency-a.frequency||b.qty-a.qty).slice(0,10),
+        latestPeriod:monthLabel(monthValue)
+      };
+    }
+    const wasteA=aggregateWasteMonth(wasteRM,wasteISP,monthA);
+    const wasteB=aggregateWasteMonth(wasteRM,wasteISP,monthB);
     function salesMetrics(s){
       const summary=s.summary||{};
       const nett=Number(summary.nett||0),target=Number(summary.target||0);
@@ -5668,8 +5701,6 @@ async function generateIntegratedPresentation(){
       return {rows,items,top:items.slice().sort((a,b)=>b.days-a.days||b.frequency-a.frequency).slice(0,10),frequent:items.slice().sort((a,b)=>b.frequency-a.frequency||b.days-a.days).slice(0,10),records:rows.length};
     }
     const salesMetricsA=salesMetrics(salesA),salesMetricsB=salesMetrics(salesB);
-    const wasteSnapshotData=wasteSnapshot(wasteRM,wasteISP);
-    const wasteA=wasteSnapshotData,wasteB=wasteSnapshotData;
     const soldSummaryA=soldA.summary||{},soldSummaryB=soldB.summary||{};
     const soldMetricsA=soldOutMetrics(soldA),soldMetricsB=soldOutMetrics(soldB);
     const storeLabel=store;
@@ -5683,7 +5714,8 @@ async function generateIntegratedPresentation(){
       escapeHtml(monthLabel(monthA))+' vs '+escapeHtml(monthLabel(monthB))+' · '+escapeHtml(storeLabel),
       `${comparisonGrid([
         metricCompare('SALES NETT',salesMetricsA.nett,salesMetricsB.nett,presentationRupiah),
-        presentationMetric('WASTE', 'Snapshot: '+presentationNumber(wasteA.total), 'Periode API terbaru: '+wasteA.latestPeriod+' · Belum tersedia data historis per bulan'),
+        metricCompare('WASTE '+category,wasteA.total,wasteB.total,presentationNumber),
+        metricCompare('ITEM WASTE',wasteA.unique,wasteB.unique,presentationNumber),
         metricCompare('SOLD OUT DAYS',Number(soldSummaryA.totalSoldOutDays||0),Number(soldSummaryB.totalSoldOutDays||0),presentationNumber)
       ])}
       <div class="presentation-note" style="margin-top:22px">AREA MANAGEMENT · SYSTEM AREA CONTROL<br>Perbandingan dua bulan · Dibuat ${new Date().toLocaleString('id-ID')}</div>`,
@@ -5694,7 +5726,7 @@ async function generateIntegratedPresentation(){
         metricCompare('TARGET NETT',salesMetricsA.target,salesMetricsB.target,presentationRupiah),
         metricCompare('SALES NETT',salesMetricsA.nett,salesMetricsB.nett,presentationRupiah),
         metricCompare('AVERAGE CHECK',salesMetricsA.average,salesMetricsB.average,presentationRupiah),
-        presentationMetric('WASTE', 'Snapshot: '+presentationNumber(wasteA.total), 'Periode API terbaru: '+wasteA.latestPeriod+' · Belum tersedia data historis per bulan'),
+        metricCompare('WASTE '+category,wasteA.total,wasteB.total,presentationNumber),
         metricCompare('SOLD OUT DAYS',Number(soldSummaryA.totalSoldOutDays||0),Number(soldSummaryB.totalSoldOutDays||0),presentationNumber)
       ])+'<p class="presentation-note" style="margin-top:15px">Persentase perubahan dihitung dari bulan pertama ke bulan kedua. Nilai negatif berarti penurunan angka indikator.</p>'));
 
@@ -5702,16 +5734,15 @@ async function generateIntegratedPresentation(){
       salesFullPanel(salesMetricsA,salesMetricsB)));
 
     const renderRank=(items,field,unitLabel)=>items.length?items.map((x,i)=>`<div class="presentation-list-item"><b>${i+1}. ${escapeHtml(x.name)}</b><br>${escapeHtml(x.store)} · ${field==='qty'?presentationNumber(x.qty)+' '+escapeHtml(x.unit||unitLabel):presentationNumber(x.frequency)+' kali'}${field==='qty'?' · Frekuensi '+presentationNumber(x.frequency)+' kali':''}</div>`).join(''):'<div class="presentation-note">Belum ada data pada periode ini.</div>';
-    const wasteRankHtml=`<div class="presentation-list"><div><h3>TOP 10 NILAI WASTE · SNAPSHOT ${escapeHtml(wasteA.latestPeriod)}</h3>${renderRank(wasteA.top,'qty')}</div><div><h3>TOP 10 NILAI WASTE · SNAPSHOT ${escapeHtml(wasteA.latestPeriod)}</h3>${renderRank(wasteB.top,'qty')}</div><div><h3>TOP 10 FREKUENSI · SNAPSHOT ${escapeHtml(wasteA.latestPeriod)}</h3>${renderRank(wasteA.frequent,'frequency')}</div><div><h3>TOP 10 FREKUENSI · SNAPSHOT ${escapeHtml(wasteA.latestPeriod)}</h3>${renderRank(wasteB.frequent,'frequency')}</div></div>`;
+    const wasteRankHtml=`<div class="presentation-list"><div><h3>TOP 10 NILAI WASTE · ${escapeHtml(monthLabel(monthA))}</h3>${renderRank(wasteA.top,'qty')}</div><div><h3>TOP 10 NILAI WASTE · ${escapeHtml(monthLabel(monthB))}</h3>${renderRank(wasteB.top,'qty')}</div><div><h3>TOP 10 FREKUENSI · ${escapeHtml(monthLabel(monthA))}</h3>${renderRank(wasteA.frequent,'frequency')}</div><div><h3>TOP 10 FREKUENSI · ${escapeHtml(monthLabel(monthB))}</h3>${renderRank(wasteB.frequent,'frequency')}</div></div>`;
     slides.push(presentationSlide('WASTE PERFORMANCE COMPARISON',
       escapeHtml(monthLabel(monthA))+' vs '+escapeHtml(monthLabel(monthB))+' · '+escapeHtml(category),
       comparisonGrid([
-        presentationMetric('WASTE', 'Snapshot: '+presentationNumber(wasteA.total), 'Periode API terbaru: '+wasteA.latestPeriod+' · Belum tersedia data historis per bulan'),
-        presentationMetric('ITEM UNIK',presentationNumber(wasteA.unique),'Sesuai summary API'),
-        presentationMetric('FREKUENSI RECORD',presentationNumber(wasteA.records),'Total transaksi pada summary API'),
-        presentationMetric('PERIODE DATA',wasteA.latestPeriod,'Snapshot, bukan perbandingan bulanan')
+        metricCompare('TOTAL WASTE '+category,wasteA.total,wasteB.total,presentationNumber),
+        metricCompare('ITEM UNIK',wasteA.unique,wasteB.unique,presentationNumber),
+        metricCompare('FREKUENSI RECORD',wasteA.records,wasteB.records,presentationNumber)
       ])+`<h3 style="color:#fff;margin:16px 0 8px">TOP 10 ITEM WASTE & FREKUENSI</h3>${wasteRankHtml}
-      <p class="presentation-note" style="margin-top:10px">Data mengikuti respons menu Waste yang tersedia (periode terbaru: ${escapeHtml(wasteA.latestPeriod)}). API saat ini belum menyediakan rincian historis per bulan, sehingga angka ini tidak diperlakukan sebagai growth Oktober vs November.</p>`));
+      <p class="presentation-note" style="margin-top:10px">Data historis diambil dari History Waste dan dikelompokkan berdasarkan periode, store, serta kategori ${escapeHtml(category)}.</p>`));
 
     const soldRank=(items,field)=>items.length?items.map((x,i)=>`<div class="presentation-list-item"><b>${i+1}. ${escapeHtml(x.name)}</b><br>${escapeHtml(x.store)} · ${field==='days'?presentationNumber(x.days)+' hari sold out':'Frekuensi '+presentationNumber(x.frequency)+' record'} · ${escapeHtml(x.priority)}</div>`).join(''):'<div class="presentation-note">Tidak ada data Sold Out.</div>';
     slides.push(presentationSlide('SOLD OUT COMPARISON','Top 10 item berdasarkan hari Sold Out dan frekuensi kemunculan · Sumber: REKAP SOLD OUT DETAIL',
@@ -5721,7 +5752,7 @@ async function generateIntegratedPresentation(){
         metricCompare('SOLD OUT DAYS',Number(soldSummaryA.totalSoldOutDays||0),Number(soldSummaryB.totalSoldOutDays||0),presentationNumber),
         metricCompare('CRITICAL',Number(soldSummaryA.critical||0),Number(soldSummaryB.critical||0),presentationNumber),
         metricCompare('DATA DETAIL',soldMetricsA.records,soldMetricsB.records,presentationNumber)
-      ])+`<div class="presentation-list"><div><h3>TOP 10 HARI SOLD OUT · ${escapeHtml(monthLabel(monthA))}</h3>${soldRank(soldMetricsA.top,'days')}</div><div><h3>TOP 10 HARI SOLD OUT · ${escapeHtml(monthLabel(monthB))}</h3>${soldRank(soldMetricsB.top,'days')}</div><div><h3>TOP 10 FREKUENSI · SNAPSHOT ${escapeHtml(wasteA.latestPeriod)}</h3>${soldRank(soldMetricsA.frequent,'frequency')}</div><div><h3>TOP 10 FREKUENSI · SNAPSHOT ${escapeHtml(wasteA.latestPeriod)}</h3>${soldRank(soldMetricsB.frequent,'frequency')}</div></div>`));
+      ])+`<div class="presentation-list"><div><h3>TOP 10 HARI SOLD OUT · ${escapeHtml(monthLabel(monthA))}</h3>${soldRank(soldMetricsA.top,'days')}</div><div><h3>TOP 10 HARI SOLD OUT · ${escapeHtml(monthLabel(monthB))}</h3>${soldRank(soldMetricsB.top,'days')}</div><div><h3>TOP 10 FREKUENSI · ${escapeHtml(monthLabel(monthA))}</h3>${soldRank(soldMetricsA.frequent,'frequency')}</div><div><h3>TOP 10 FREKUENSI · ${escapeHtml(monthLabel(monthB))}</h3>${soldRank(soldMetricsB.frequent,'frequency')}</div></div>`));
 
     slides.push(presentationSlide('OPERATIONAL ACTION PLAN','Gunakan perubahan antarbulan untuk menentukan fokus tindak lanjut.',
       `<div class="presentation-list">
