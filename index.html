@@ -405,9 +405,9 @@ button.btn:not(:disabled):hover{filter:saturate(1.12);box-shadow:0 7px 15px rgba
 
 <style id="data-audit-frontend">
 .data-audit-preview,.data-audit-gallery{display:flex;flex-wrap:wrap;gap:12px;margin-top:12px}
-.data-audit-thumb,.data-audit-thumb-button{width:150px;min-width:0}
+.data-audit-thumb,.data-audit-thumb-button{width:190px;min-width:0}
 .data-audit-thumb img,.data-audit-thumb-button img{display:block;width:100%;height:112px;object-fit:cover;border:1px solid var(--line);border-radius:12px;background:#f5f7fb}
-.data-audit-thumb small,.data-audit-thumb-button small{display:block;margin-top:6px;font-size:11px;line-height:1.35;overflow-wrap:anywhere;color:#526174}
+.data-audit-thumb small,.data-audit-thumb-button small{display:block;margin-top:6px;font-size:11px;line-height:1.35;overflow-wrap:anywhere;word-break:break-word;color:#526174;max-height:32px;overflow:hidden}
 .data-audit-thumb-button{border:0;background:transparent;padding:0;text-align:left;cursor:zoom-in}
 .data-audit-history-card{border:1px solid var(--line);border-radius:16px;padding:16px;margin:12px 0;background:rgba(255,255,255,.82)}
 .data-audit-history-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
@@ -6254,16 +6254,33 @@ function renderDataAuditHistory(){
         <span class="badge badge-done">${group.photos.length} FOTO</span>
       </div>
       <div class="data-audit-gallery">
-        ${group.photos.map(photo=>`<button type="button" class="data-audit-thumb-button" onclick="openDataAuditImage('${escapeAttr(photo.previewUrl||photo.fileUrl||'')}')"><img src="${escapeAttr(photo.previewUrl||photo.fileUrl||'')}" alt="${escapeAttr(photo.fileName||'Foto audit')}" loading="lazy"><small>${escapeHtml(photo.fileName||'Foto audit')}</small></button>`).join('')}
+        ${group.photos.map(photo=>{
+          const imageUrl=dataAuditImageUrl(photo);
+          const openUrl=photo.fileUrl||imageUrl;
+          return `<button type="button" class="data-audit-thumb-button" title="Klik untuk memperbesar foto" onclick="openDataAuditImage('${escapeAttr(imageUrl)}','${escapeAttr(openUrl)}')"><img src="${escapeAttr(imageUrl)}" alt="Foto audit" loading="lazy" onerror="this.onerror=null;this.src='${escapeAttr(dataAuditFallbackUrl(photo))}'"><small title="${escapeAttr(photo.fileName||'Foto audit')}">${escapeHtml(photo.fileName||'Foto audit')}</small></button>`;
+        }).join('')}
       </div>
     </article>`).join('');
 }
 
-function openDataAuditImage(url){
+function dataAuditImageUrl(photo){
+  const id=String(photo&&photo.fileId||'').trim();
+  if(id)return 'https://drive.google.com/thumbnail?id='+encodeURIComponent(id)+'&sz=w1600';
+  return String(photo&&(photo.previewUrl||photo.fileUrl)||'');
+}
+function dataAuditFallbackUrl(photo){
+  const id=String(photo&&photo.fileId||'').trim();
+  if(id)return 'https://drive.google.com/uc?export=view&id='+encodeURIComponent(id);
+  return String(photo&&(photo.fileUrl||photo.previewUrl)||'');
+}
+function openDataAuditImage(url,fallbackUrl){
   if(!url)return;
   const modal=document.getElementById('dataAuditImageModal');
   const img=document.getElementById('dataAuditImageLarge');
   if(!modal||!img)return;
+  img.onerror=function(){
+    if(fallbackUrl&&img.src!==fallbackUrl){img.onerror=null;img.src=fallbackUrl;}
+  };
   img.src=url;modal.classList.remove('hidden');
 }
 function closeDataAuditImage(){
