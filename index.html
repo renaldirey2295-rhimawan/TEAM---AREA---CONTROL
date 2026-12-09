@@ -1149,7 +1149,7 @@ button.btn:not(:disabled):hover{filter:saturate(1.12);box-shadow:0 7px 15px rgba
 
       <div class="card">
         <div class="card-head">
-          <div><h3>➕ Input Data Audit</h3><div class="small">Maksimal 20 foto dalam satu kali input.</div></div>
+          <div><h3>➕ Input Data Audit</h3><div class="small">Pilih beberapa foto sekaligus untuk satu kategori (maksimal 20 foto per input). Semua foto akan dikumpulkan pada kategori yang sama di histori.</div></div>
           <span class="badge badge-progress">AM / ADMIN</span>
         </div>
         <div class="form-grid">
@@ -1182,7 +1182,7 @@ button.btn:not(:disabled):hover{filter:saturate(1.12);box-shadow:0 7px 15px rgba
               </div>
               <input id="dataAuditPhotos" type="file" accept="image/*" multiple onchange="previewDataAuditPhotos(this)" style="display:none">
               <div id="dataAuditPreview" class="data-audit-preview"></div>
-              <div id="dataAuditPhotoInfo" class="small">Belum ada foto dipilih.</div>
+              <div id="dataAuditPhotoInfo" class="small">Belum ada foto dipilih. Kamu bisa memilih beberapa foto sekaligus.</div>
             </div>
           </div>
         </div>
@@ -6138,7 +6138,7 @@ function renderDataAuditPhotoPreview(){
   });
   info.textContent=__dataAuditSelectedFiles.length
     ? __dataAuditSelectedFiles.length+' foto dipilih. Foto akan dikompres sebelum dikirim.'
-    : 'Belum ada foto dipilih.';
+    : 'Belum ada foto dipilih. Kamu bisa memilih beberapa foto sekaligus.';
 }
 
 function clearDataAuditPhotos(){
@@ -6256,17 +6256,25 @@ function renderDataAuditHistory(){
   if(!list)return;
   const rows=__dataAuditHistoryCache||[];
   if(!rows.length){list.innerHTML='<div class="empty">Tidak ada histori Data Audit untuk filter yang dipilih.</div>';return;}
+  // Satukan seluruh foto berdasarkan Store + Kategori + Periode Audit,
+  // bukan berdasarkan Audit ID. Dengan demikian input Product berikutnya
+  // tetap muncul di galeri kategori PRODUCT yang sama.
   const groups={};
   rows.forEach(row=>{
-    const key=String(row.auditId||[row.store,row.category,row.date].join('|'));
-    if(!groups[key])groups[key]={auditId:key,store:row.store,category:row.category,date:row.date,period:row.period||'',inputBy:row.inputBy,photos:[]};
+    const store=String(row.store||'-').trim();
+    const category=String(row.category||'-').trim().toUpperCase();
+    const period=String(row.period||'').trim()||'UNRECORDED';
+    const key=[store.toUpperCase(),category,period].join('|');
+    if(!groups[key])groups[key]={store,category,period,photos:[],auditDates:[],inputUsers:[]};
     groups[key].photos.push(row);
+    if(row.date&&!groups[key].auditDates.includes(row.date))groups[key].auditDates.push(row.date);
+    if(row.inputBy&&!groups[key].inputUsers.includes(row.inputBy))groups[key].inputUsers.push(row.inputBy);
   });
   list.innerHTML=Object.values(groups).map(group=>`
     <article class="data-audit-history-card">
       <div class="data-audit-history-head">
         <div><strong>${escapeHtml(group.store||'-')} · ${escapeHtml(group.category||'-')}</strong>
-          <div class="small">Periode Audit: <strong>${escapeHtml(dataAuditPeriodLabel(group.period))}</strong> · Tanggal Audit: ${escapeHtml(formatDateWIB(group.date||''))} · ${group.photos.length} foto · Input: ${escapeHtml(group.inputBy||'-')}</div>
+          <div class="small">Periode Audit: <strong>${escapeHtml(dataAuditPeriodLabel(group.period==='UNRECORDED'?'':group.period))}</strong> · ${group.photos.length} foto · ${group.auditDates.length} tanggal audit</div>
         </div>
         <span class="badge badge-done">${group.photos.length} FOTO</span>
       </div>
@@ -6274,7 +6282,8 @@ function renderDataAuditHistory(){
         ${group.photos.map(photo=>{
           const imageUrl=dataAuditImageUrl(photo);
           const openUrl=photo.fileUrl||imageUrl;
-          return `<button type="button" class="data-audit-thumb-button" title="Klik untuk memperbesar foto" onclick="openDataAuditImage('${escapeAttr(imageUrl)}','${escapeAttr(openUrl)}')"><img src="${escapeAttr(imageUrl)}" alt="Foto audit" loading="lazy" onerror="this.onerror=null;this.src='${escapeAttr(dataAuditFallbackUrl(photo))}'"><small title="${escapeAttr(photo.fileName||'Foto audit')}">${escapeHtml(photo.fileName||'Foto audit')}</small></button>`;
+          const caption=[photo.fileName||'Foto audit',photo.date?formatDateWIB(photo.date):''].filter(Boolean).join(' · ');
+          return `<button type="button" class="data-audit-thumb-button" title="Klik untuk memperbesar foto" onclick="openDataAuditImage('${escapeAttr(imageUrl)}','${escapeAttr(openUrl)}')"><img src="${escapeAttr(imageUrl)}" alt="Foto audit ${escapeAttr(group.category)}" loading="lazy" onerror="this.onerror=null;this.src='${escapeAttr(dataAuditFallbackUrl(photo))}'"><small title="${escapeAttr(caption)}">${escapeHtml(caption)}</small></button>`;
         }).join('')}
       </div>
     </article>`).join('');
