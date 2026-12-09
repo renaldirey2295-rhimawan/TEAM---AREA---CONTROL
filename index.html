@@ -885,10 +885,7 @@ button.btn:not(:disabled):hover{filter:saturate(1.12);box-shadow:0 7px 15px rgba
           </div>
           <div class="field">
             <label>KATEGORI WASTE</label>
-            <select id="wasteCompareCategory" onchange="onWasteCompareCategoryChange()">
-              <option value="RM/WIP">RM/WIP</option>
-              <option value="ISP">ISP</option>
-            </select>
+            <div class="form-control" style="padding:10px 12px;border:1px solid var(--border,#d8dee8);border-radius:8px;background:#f8fafc;font-weight:700">RM/WIP + ISP (ditampilkan terpisah)</div>
           </div>
           <div class="field">
             <label>STORE</label>
@@ -907,16 +904,7 @@ button.btn:not(:disabled):hover{filter:saturate(1.12);box-shadow:0 7px 15px rgba
           </div>
         </div>
         <div id="wasteCompareSummary" class="small" style="margin:4px 0 12px">Pilih dua bulan, lalu tekan Compare Waste.</div>
-        <div class="table-wrap">
-          <table style="min-width:1100px">
-            <thead><tr>
-              <th>STORE</th><th>KODE</th><th>NAMA BARANG</th><th>SATUAN</th>
-              <th>TOTAL WASTE BULAN 1</th><th>TOTAL WASTE BULAN 2</th>
-              <th>SELISIH</th><th>PERUBAHAN %</th><th>KETERANGAN</th>
-            </tr></thead>
-            <tbody id="wasteCompareBody"><tr><td colspan="9" class="empty">Belum ada hasil perbandingan.</td></tr></tbody>
-          </table>
-        </div>
+        <div id="wasteCompareResults"><div class="empty">Hasil RM/WIP dan ISP akan ditampilkan terpisah di sini.</div></div>
       </div>
 
       <div class="card" style="margin-top:16px">
@@ -2449,7 +2437,7 @@ function comparisonPercent(value){
 let __activeComparePresentation='sales';
 function __getComparePresentationSource(type){
   if(type==='sales') return document.getElementById('salesComparisonCard');
-  if(type==='waste') return document.getElementById('wasteCompareSummary')?.closest('.card');
+  if(type==='waste') return document.getElementById('wasteCompareResults')?.closest('.card');
   if(type==='soldout') return document.getElementById('soCompareSummary')?.closest('.card');
   return null;
 }
@@ -2687,101 +2675,74 @@ function __wasteAggregateMonth(rows, bounds, selectedStore, selectedCategory){
     if(!grouped[key]){
       grouped[key]={
         store:row.namaStore||row.storeName||row.namastore||row.namaToko||row.store||'-',
-        kode:code,namaBarang:name,satuan:unit,total:0
+        kode:code,namaBarang:name,satuan:unit,total:0,frequency:0
       };
     }
     grouped[key].total+=Number(row.totalWaste||0);
+    grouped[key].frequency+=1;
   });
   return grouped;
 }
 
-function onWasteCompareCategoryChange(){
-  const category=$('wasteCompareCategory')?.value||'RM/WIP';
-  if($('wasteHistoryCategory')) $('wasteHistoryCategory').value=category;
-  if($('wtWasteCategory')) $('wtWasteCategory').value=category;
-  window.__wasteCompareLoadedCategory='';
-}
 
 async function compareWasteByMonth(){
   const monthA=$('wasteCompareMonthA')?.value||'';
   const monthB=$('wasteCompareMonthB')?.value||'';
-  const body=$('wasteCompareBody');
   const summary=$('wasteCompareSummary');
-  if(!monthA||!monthB){
-    toast('Pilih bulan pertama dan bulan kedua terlebih dahulu.');
-    return;
-  }
-  if(monthA===monthB){
-    toast('Pilih dua bulan yang berbeda untuk dibandingkan.');
-    return;
-  }
-  const selectedCategory=$('wasteCompareCategory')?.value||'RM/WIP';
-  if(window.__wasteCompareLoadedCategory!==selectedCategory){
-    if($('wasteHistoryCategory')) $('wasteHistoryCategory').value=selectedCategory;
-    if($('wtWasteCategory')) $('wtWasteCategory').value=selectedCategory;
-    const summary=$('wasteCompareSummary');
-    if(summary) summary.textContent='Memuat histori kategori '+selectedCategory+'...';
-    try{
-      const r=await apiGet('wasteData',{store:'ALL',role:'PUBLIC',userStore:'',limit:5000,category:selectedCategory});
-      window.__wasteHistoryRows=Array.isArray(r.allRows)?r.allRows:(Array.isArray(r.data)?r.data:[]);
-      window.__wasteCompareLoadedCategory=selectedCategory;
-    }catch(err){
-      if(summary) summary.textContent='Gagal memuat histori '+selectedCategory+': '+(err.message||err);
-      toast('History Waste: '+(err.message||err));
-      return;
-    }
-  }
-  if(!Array.isArray(window.__wasteHistoryRows)){
-    toast('Data History Waste tidak tersedia.');
-    return;
-  }
-
+  const results=$('wasteCompareResults');
+  if(!monthA||!monthB){toast('Pilih bulan pertama dan bulan kedua terlebih dahulu.');return;}
+  if(monthA===monthB){toast('Pilih dua bulan yang berbeda.');return;}
   const selectedStore=$('wasteCompareStore')?.value||'ALL';
-  const boundsA=__wasteMonthBounds(monthA);
-  const boundsB=__wasteMonthBounds(monthB);
-  const rows=window.__wasteHistoryRows;
-  const a=__wasteAggregateMonth(rows,boundsA,selectedStore,selectedCategory);
-  const b=__wasteAggregateMonth(rows,boundsB,selectedStore,selectedCategory);
-  const keys=Array.from(new Set(Object.keys(a).concat(Object.keys(b))));
-  const merged=keys.map(key=>{
-    const left=a[key],right=b[key],base=left||right;
-    const valueA=left?left.total:0;
-    const valueB=right?right.total:0;
-    const diff=valueB-valueA;
-    const pct=valueA!==0?(diff/Math.abs(valueA))*100:(valueB>0?100:0);
-    return {
-      store:base.store,kode:base.kode,namaBarang:base.namaBarang,satuan:base.satuan,
-      valueA:valueA,valueB:valueB,diff:diff,pct:pct,
-      status:diff>0?'NAIK':diff<0?'TURUN':'TETAP'
+  if(summary)summary.textContent='Memuat histori RM/WIP dan ISP...';
+  if(results)results.innerHTML='<div class="empty">Sedang mengambil data kedua kategori...</div>';
+  try{
+    const [rm,isp]=await Promise.all([
+      apiGet('wasteData',{store:'ALL',role:'PUBLIC',userStore:'',limit:5000,category:'RM/WIP'}),
+      apiGet('wasteData',{store:'ALL',role:'PUBLIC',userStore:'',limit:5000,category:'ISP'})
+    ]);
+    const rowsRM=Array.isArray(rm.allRows)?rm.allRows:(Array.isArray(rm.data)?rm.data:[]);
+    const rowsISP=Array.isArray(isp.allRows)?isp.allRows:(Array.isArray(isp.data)?isp.data:[]);
+    const boundsA=__wasteMonthBounds(monthA),boundsB=__wasteMonthBounds(monthB);
+    const fmt=n=>Number(n||0).toLocaleString('id-ID',{maximumFractionDigits:2});
+    const monthLabel=value=>{const p=value.split('-').map(Number);return new Date(p[0],p[1]-1,1).toLocaleDateString('id-ID',{month:'long',year:'numeric'});};
+    const renderCategory=(category,rows)=>{
+      const a=__wasteAggregateMonth(rows,boundsA,selectedStore,category);
+      const b=__wasteAggregateMonth(rows,boundsB,selectedStore,category);
+      const keys=Array.from(new Set([...Object.keys(a),...Object.keys(b)]));
+      const merged=keys.map(key=>{
+        const left=a[key],right=b[key],base=left||right;
+        const av=left?.total||0,bv=right?.total||0,diff=bv-av;
+        const pct=av!==0?diff/Math.abs(av)*100:(bv>0?100:0);
+        return {store:base.store,kode:base.kode,namaBarang:base.namaBarang,satuan:base.satuan,av,bv,diff,pct,status:diff>0?'NAIK':diff<0?'TURUN':'TETAP',
+          freqA:left?.frequency||0,freqB:right?.frequency||0};
+      }).sort((x,y)=>y.bv-x.bv);
+      const totalA=merged.reduce((s,x)=>s+x.av,0),totalB=merged.reduce((s,x)=>s+x.bv,0);
+      const diff=totalB-totalA,pct=totalA?diff/Math.abs(totalA)*100:(totalB>0?100:0);
+      const topA=merged.slice().sort((x,y)=>y.av-x.av).slice(0,10);
+      const topB=merged.slice().sort((x,y)=>y.bv-x.bv).slice(0,10);
+      const frequentA=merged.slice().sort((x,y)=>y.freqA-x.freqA||y.av-x.av).slice(0,10);
+      const frequentB=merged.slice().sort((x,y)=>y.freqB-x.freqB||y.bv-x.bv).slice(0,10);
+      const tableRows=merged.map(x=>`<tr><td>${escapeHtml(x.store)}</td><td>${escapeHtml(x.kode||'-')}</td><td><b>${escapeHtml(x.namaBarang||'-')}</b></td><td>${escapeHtml(x.satuan||'-')}</td><td>${fmt(x.av)}</td><td>${fmt(x.bv)}</td><td style="font-weight:800;color:${x.diff>0?'#c0392b':x.diff<0?'#16845b':'inherit'}">${x.diff>0?'+':''}${fmt(x.diff)}</td><td>${x.pct.toFixed(1).replace('.',',')}%</td><td><b>${x.status}</b></td></tr>`).join('');
+      const rank=(arr,field)=>arr.length?arr.map((x,i)=>`<tr><td>${i+1}</td><td>${escapeHtml(x.store)}</td><td>${escapeHtml(x.kode||'-')}</td><td>${escapeHtml(x.namaBarang)}</td><td>${fmt(field==='freq'?x[field==='freq'? 'freqA':'av']:x[field])}</td></tr>`).join(''):'<tr><td colspan="5" class="empty">Tidak ada data.</td></tr>';
+      const rankTable=(arr,month,field)=>`<div class="table-wrap"><table style="min-width:600px"><thead><tr><th>RANK</th><th>STORE</th><th>KODE</th><th>NAMA ITEM</th><th>${field==='freq'?'FREKUENSI':'TOTAL WASTE'}</th></tr></thead><tbody>${arr.length?arr.map((x,i)=>`<tr><td>${i+1}</td><td>${escapeHtml(x.store)}</td><td>${escapeHtml(x.kode||'-')}</td><td>${escapeHtml(x.namaBarang)}</td><td>${fmt(field==='freq'?(month===monthA?x.freqA:x.freqB):(month===monthA?x.av:x.bv))}</td></tr>`).join(''):'<tr><td colspan="5" class="empty">Tidak ada data.</td></tr>'}</tbody></table></div>`;
+      return `<section class="card" style="margin:14px 0;padding:14px">
+        <h3>♻️ ${category} · ${selectedStore==='ALL'?'SEMUA STORE':escapeHtml(selectedStore)}</h3>
+        <div class="small">${monthLabel(monthA)}: ${fmt(totalA)} · ${monthLabel(monthB)}: ${fmt(totalB)} · Selisih: ${diff>0?'+':''}${fmt(diff)} (${pct.toFixed(1).replace('.',',')}%) · ${merged.length} item dibandingkan.</div>
+        <h4 style="margin:14px 0 8px">Detail Perbandingan Item</h4>
+        <div class="table-wrap"><table style="min-width:1000px"><thead><tr><th>STORE</th><th>KODE</th><th>NAMA BARANG</th><th>SATUAN</th><th>${monthLabel(monthA)}</th><th>${monthLabel(monthB)}</th><th>SELISIH</th><th>PERUBAHAN %</th><th>STATUS</th></tr></thead><tbody>${tableRows||'<tr><td colspan="9" class="empty">Tidak ada data pada periode ini.</td></tr>'}</tbody></table></div>
+        <h4 style="margin:16px 0 8px">TOP 10 NILAI WASTE · ${monthLabel(monthA)}</h4>${rankTable(topA,monthA,'value')}
+        <h4 style="margin:16px 0 8px">TOP 10 NILAI WASTE · ${monthLabel(monthB)}</h4>${rankTable(topB,monthB,'value')}
+        <h4 style="margin:16px 0 8px">TOP 10 FREQUENT WASTE · ${monthLabel(monthA)}</h4>${rankTable(frequentA,monthA,'freq')}
+        <h4 style="margin:16px 0 8px">TOP 10 FREQUENT WASTE · ${monthLabel(monthB)}</h4>${rankTable(frequentB,monthB,'freq')}
+      </section>`;
     };
-  }).sort((x,y)=>Math.abs(y.diff)-Math.abs(x.diff));
-
-  const totalA=merged.reduce((sum,x)=>sum+x.valueA,0);
-  const totalB=merged.reduce((sum,x)=>sum+x.valueB,0);
-  const totalDiff=totalB-totalA;
-  const totalPct=totalA!==0?(totalDiff/Math.abs(totalA))*100:(totalB>0?100:0);
-  const fmt=n=>Number(n||0).toLocaleString('id-ID',{maximumFractionDigits:2});
-  const monthLabel=value=>{
-    const p=value.split('-').map(Number);
-    return new Date(p[0],p[1]-1,1).toLocaleDateString('id-ID',{month:'long',year:'numeric'});
-  };
-  const storeLabel=selectedStore==='ALL'?'Semua Store':selectedStore;
-  if(summary){
-    summary.textContent=`${selectedCategory} · ${storeLabel} · ${monthLabel(monthA)}: ${fmt(totalA)} · ${monthLabel(monthB)}: ${fmt(totalB)} · Selisih: ${totalDiff>0?'+':''}${fmt(totalDiff)} (${totalPct.toFixed(1).replace('.',',')}%). ${merged.length} item dibandingkan.`;
-  }
-  if(body){
-    body.innerHTML=merged.length?merged.map(x=>`
-      <tr>
-        <td>${escapeHtml(x.store)}</td>
-        <td><b>${escapeHtml(x.kode||'-')}</b></td>
-        <td>${escapeHtml(x.namaBarang||'-')}</td>
-        <td>${escapeHtml(x.satuan||'-')}</td>
-        <td>${fmt(x.valueA)}</td>
-        <td>${fmt(x.valueB)}</td>
-        <td style="font-weight:800;color:${x.diff>0?'#d52f3e':x.diff<0?'#16845b':'inherit'}">${x.diff>0?'+':''}${fmt(x.diff)}</td>
-        <td style="font-weight:800;color:${x.diff>0?'#d52f3e':x.diff<0?'#16845b':'inherit'}">${x.pct.toFixed(1).replace('.',',')}%</td>
-        <td><b>${x.status}</b></td>
-      </tr>`).join(''):'<tr><td colspan="9" class="empty">Tidak ada data Waste pada dua bulan dan Store yang dipilih.</td></tr>';
+    if(summary)summary.textContent=`Perbandingan histori berdasarkan periode bulan dan store. Data RM/WIP serta ISP ditampilkan terpisah.`;
+    if(results)results.innerHTML=renderCategory('RM/WIP',rowsRM)+renderCategory('ISP',rowsISP);
+    window.__wasteCompareResultsHTML=results?.innerHTML||'';
+  }catch(err){
+    if(summary)summary.textContent='Gagal memuat perbandingan Waste: '+(err.message||err);
+    if(results)results.innerHTML=`<div class="empty">Gagal memuat data: ${escapeHtml(err.message||String(err))}</div>`;
+    toast('Compare Waste: '+(err.message||err));
   }
 }
 
