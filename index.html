@@ -402,6 +402,23 @@ button.btn:not(:disabled):hover{filter:saturate(1.12);box-shadow:0 7px 15px rgba
 .waste-history-search .actions{align-items:end}
 @media(max-width:600px){.waste-history-search{grid-template-columns:1fr;padding:10px}.waste-history-search .field.full-row{grid-column:auto}.waste-history-search button{flex:1}}
 </style>
+
+<style id="data-audit-frontend">
+.data-audit-preview,.data-audit-gallery{display:flex;flex-wrap:wrap;gap:12px;margin-top:12px}
+.data-audit-thumb,.data-audit-thumb-button{width:150px;min-width:0}
+.data-audit-thumb img,.data-audit-thumb-button img{display:block;width:100%;height:112px;object-fit:cover;border:1px solid var(--line);border-radius:12px;background:#f5f7fb}
+.data-audit-thumb small,.data-audit-thumb-button small{display:block;margin-top:6px;font-size:11px;line-height:1.35;overflow-wrap:anywhere;color:#526174}
+.data-audit-thumb-button{border:0;background:transparent;padding:0;text-align:left;cursor:zoom-in}
+.data-audit-history-card{border:1px solid var(--line);border-radius:16px;padding:16px;margin:12px 0;background:rgba(255,255,255,.82)}
+.data-audit-history-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
+.data-audit-filter{margin-top:12px}
+.data-audit-modal{position:fixed;inset:0;z-index:300;background:rgba(10,20,35,.88);display:flex;align-items:center;justify-content:center;padding:24px}
+.data-audit-modal.hidden{display:none!important}
+.data-audit-modal img{max-width:min(96vw,1400px);max-height:88vh;object-fit:contain;border-radius:10px;background:#fff}
+.data-audit-modal-close{position:absolute;top:16px;right:18px;border:0;border-radius:50%;width:42px;height:42px;background:#fff;color:#26364a;font-size:20px;font-weight:800}
+@media(max-width:600px){.data-audit-thumb,.data-audit-thumb-button{width:calc(50% - 6px)}.data-audit-thumb img,.data-audit-thumb-button img{height:100px}.data-audit-modal{padding:12px}}
+</style>
+
 </head>
 <body>
 
@@ -489,6 +506,7 @@ button.btn:not(:disabled):hover{filter:saturate(1.12);box-shadow:0 7px 15px rgba
         <div class="nav-group-title">REPORT</div>
         <button data-page="kpi" onclick="showPage('kpi')"><span class="nav-icon">▥</span><span>KPI Store</span></button>
         <button data-page="walkthrough" onclick="showPage('walkthrough')"><span class="nav-icon">☷</span><span>Walkthrough</span></button>
+        <button data-page="dataaudit" onclick="showPage('dataaudit')"><span class="nav-icon">🖼️</span><span>Data Audit</span></button>
         <button data-page="soldout" onclick="showPage('soldout')"><span class="nav-icon">⊘</span><span>Rekap Sold Out</span></button>
       </div>
       <div class="nav-group">
@@ -1120,6 +1138,79 @@ button.btn:not(:disabled):hover{filter:saturate(1.12);box-shadow:0 7px 15px rgba
 
       <div id="walkthroughDetail" class="card hidden" style="margin-top:16px"></div>
     </section>
+
+
+
+    <section id="page-dataaudit" class="page-section hidden">
+      <div class="hero">
+        <h2>🖼️ Data Audit</h2>
+        <p>Upload dokumentasi audit DINNERWARE dan PRODUCT. Foto tersimpan di Google Drive dan dapat dilihat langsung dari histori.</p>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <div><h3>➕ Input Data Audit</h3><div class="small">Maksimal 20 foto dalam satu kali input.</div></div>
+          <span class="badge badge-progress">AM / ADMIN</span>
+        </div>
+        <div class="form-grid">
+          <div class="field">
+            <label>STORE *</label>
+            <select id="dataAuditStore" class="store-input"><option value="">Pilih Store</option></select>
+          </div>
+          <div class="field">
+            <label>KATEGORI AUDIT *</label>
+            <select id="dataAuditCategory">
+              <option value="DINNERWARE">DINNERWARE</option>
+              <option value="PRODUCT">PRODUCT</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>TANGGAL AUDIT *</label>
+            <input id="dataAuditDate" type="date">
+          </div>
+          <div class="field full-row">
+            <label>FOTO / SCREENSHOT AUDIT *</label>
+            <div class="filebox">
+              <div class="actions" style="margin-bottom:8px">
+                <button type="button" class="btn btn-light" onclick="document.getElementById('dataAuditPhotos').click()">🖼️ Pilih Foto / Screenshot</button>
+                <button type="button" class="btn btn-light" onclick="clearDataAuditPhotos()">Hapus Pilihan</button>
+              </div>
+              <input id="dataAuditPhotos" type="file" accept="image/*" multiple onchange="previewDataAuditPhotos(this)" style="display:none">
+              <div id="dataAuditPreview" class="data-audit-preview"></div>
+              <div id="dataAuditPhotoInfo" class="small">Belum ada foto dipilih.</div>
+            </div>
+          </div>
+        </div>
+        <div class="actions">
+          <button class="btn btn-green" id="dataAuditSaveBtn" onclick="saveDataAudit()">Simpan Data Audit</button>
+          <button class="btn btn-light" onclick="resetDataAuditForm()">Reset Form</button>
+        </div>
+      </div>
+
+      <div class="card" style="margin-top:16px">
+        <div class="card-head">
+          <div><h3>🔎 Histori Data Audit</h3><div class="small">Cari dokumentasi berdasarkan Store, kategori, dan rentang tanggal.</div></div>
+          <button class="btn btn-light" onclick="loadDataAuditHistory()">↻ Refresh</button>
+        </div>
+        <div class="form-grid data-audit-filter">
+          <div class="field"><label>STORE</label><select id="dataAuditFilterStore"><option value="">SEMUA STORE</option></select></div>
+          <div class="field"><label>KATEGORI</label><select id="dataAuditFilterCategory"><option value="">SEMUA KATEGORI</option><option value="DINNERWARE">DINNERWARE</option><option value="PRODUCT">PRODUCT</option></select></div>
+          <div class="field"><label>TANGGAL AWAL</label><input id="dataAuditFilterFrom" type="date"></div>
+          <div class="field"><label>TANGGAL AKHIR</label><input id="dataAuditFilterTo" type="date"></div>
+          <div class="field full-row actions" style="align-items:end">
+            <button class="btn btn-primary" onclick="searchDataAuditHistory()">🔎 Cari Data Audit</button>
+            <button class="btn btn-light" onclick="resetDataAuditFilters()">Reset Filter</button>
+          </div>
+        </div>
+        <div id="dataAuditHistoryInfo" class="small" style="margin:12px 0">Pilih filter lalu tekan Cari Data Audit.</div>
+        <div id="dataAuditHistoryList"><div class="empty">Belum ada histori yang dimuat.</div></div>
+      </div>
+    </section>
+
+    <div id="dataAuditImageModal" class="data-audit-modal hidden" onclick="closeDataAuditImage()">
+      <button type="button" class="data-audit-modal-close" onclick="event.stopPropagation();closeDataAuditImage()">✕</button>
+      <img id="dataAuditImageLarge" alt="Foto Data Audit" onclick="event.stopPropagation()">
+    </div>
 
     <section id="page-soldout" class="page-section hidden">
       <div class="hero">
@@ -4408,6 +4499,9 @@ function showPage(page){
   if(page==='presentation' && typeof initPresentationCenter==='function'){
     initPresentationCenter();
   }
+  if(page==='dataaudit' && typeof initDataAudit==='function'){
+    initDataAudit();
+  }
 }
 
 
@@ -5979,6 +6073,204 @@ function presentationKeyHandler(e){
   if(e.key==='ArrowRight'||e.key==='PageDown'){e.preventDefault();presentationNext();}
   else if(e.key==='ArrowLeft'||e.key==='PageUp'){e.preventDefault();presentationPrev();}
   else if(e.key==='Escape'){closePresentationMode();}
+}
+</script>
+
+
+<script>
+/* DATA AUDIT FRONTEND — connected to Backend V8.9 DATA AUDIT */
+let __dataAuditSelectedFiles = [];
+let __dataAuditHistoryCache = [];
+
+function initDataAudit(){
+  const dateEl = document.getElementById('dataAuditDate');
+  if(dateEl && !dateEl.value) dateEl.value = todayISO();
+  refreshFrontendStoreOptions().then(()=>{
+    const inputStore=document.getElementById('dataAuditStore');
+    const filterStore=document.getElementById('dataAuditFilterStore');
+    if(filterStore){
+      const current=filterStore.value;
+      filterStore.innerHTML='<option value="">SEMUA STORE</option>';
+      (activeStoreMaster||[]).forEach(item=>{
+        const opt=document.createElement('option');
+        opt.value=item.store; opt.textContent=item.store; filterStore.appendChild(opt);
+      });
+      if(Array.from(filterStore.options).some(o=>o.value===current))filterStore.value=current;
+    }
+    if(inputStore && !inputStore.value && state && state.user && state.user.store && state.user.store!=='ALL'){
+      inputStore.value=state.user.store;
+    }
+  });
+  loadDataAuditHistory();
+}
+
+function previewDataAuditPhotos(input){
+  const files=Array.from(input.files||[]);
+  if(files.length>20){
+    toast('Maksimal 20 foto dalam satu audit.');
+    input.value='';
+    __dataAuditSelectedFiles=[];
+  }else{
+    __dataAuditSelectedFiles=files;
+  }
+  renderDataAuditPhotoPreview();
+}
+
+function renderDataAuditPhotoPreview(){
+  const box=document.getElementById('dataAuditPreview');
+  const info=document.getElementById('dataAuditPhotoInfo');
+  if(!box||!info)return;
+  box.innerHTML='';
+  __dataAuditSelectedFiles.forEach((file,index)=>{
+    const wrap=document.createElement('div');
+    wrap.className='data-audit-thumb';
+    const img=document.createElement('img');
+    img.alt=file.name;
+    img.src=URL.createObjectURL(file);
+    const label=document.createElement('small');
+    label.textContent=(index+1)+'. '+file.name;
+    wrap.append(img,label); box.appendChild(wrap);
+  });
+  info.textContent=__dataAuditSelectedFiles.length
+    ? __dataAuditSelectedFiles.length+' foto dipilih. Foto akan dikompres sebelum dikirim.'
+    : 'Belum ada foto dipilih.';
+}
+
+function clearDataAuditPhotos(){
+  __dataAuditSelectedFiles=[];
+  const input=document.getElementById('dataAuditPhotos');
+  if(input)input.value='';
+  renderDataAuditPhotoPreview();
+}
+
+function resetDataAuditForm(){
+  const store=document.getElementById('dataAuditStore');
+  const category=document.getElementById('dataAuditCategory');
+  const date=document.getElementById('dataAuditDate');
+  if(store)store.value='';
+  if(category)category.value='DINNERWARE';
+  if(date)date.value=todayISO();
+  clearDataAuditPhotos();
+}
+
+async function dataAuditFileToJpeg(file){
+  const dataUrl=await fileToDataURL(file);
+  const img=new Image();
+  await new Promise((resolve,reject)=>{
+    img.onload=resolve; img.onerror=()=>reject(new Error('Gagal membaca foto: '+file.name));
+    img.src=dataUrl;
+  });
+  const maxSide=1800;
+  const scale=Math.min(1,maxSide/Math.max(img.naturalWidth,img.naturalHeight));
+  const canvas=document.createElement('canvas');
+  canvas.width=Math.max(1,Math.round(img.naturalWidth*scale));
+  canvas.height=Math.max(1,Math.round(img.naturalHeight*scale));
+  const ctx=canvas.getContext('2d');
+  ctx.drawImage(img,0,0,canvas.width,canvas.height);
+  const jpeg=canvas.toDataURL('image/jpeg',0.82);
+  return {base64:jpeg,fileName:(file.name||'audit-photo').replace(/\.[^.]+$/,'')+'.jpg',mimeType:'image/jpeg'};
+}
+
+async function saveDataAudit(){
+  const store=document.getElementById('dataAuditStore')?.value||'';
+  const category=document.getElementById('dataAuditCategory')?.value||'';
+  const date=document.getElementById('dataAuditDate')?.value||'';
+  if(!store){toast('Pilih Store terlebih dahulu.');return;}
+  if(!date){toast('Tanggal audit wajib diisi.');return;}
+  if(!__dataAuditSelectedFiles.length){toast('Pilih minimal satu foto atau screenshot.');return;}
+  if(!isAM()){toast('Input Data Audit hanya dapat dilakukan oleh AM / ADMIN. Silakan verifikasi melalui Admin Control.');return;}
+  const button=document.getElementById('dataAuditSaveBtn');
+  if(button)button.disabled=true;
+  try{
+    showLoading(true);
+    const photos=[];
+    for(const file of __dataAuditSelectedFiles)photos.push(await dataAuditFileToJpeg(file));
+    const result=await apiPost({
+      action:'saveDataAudit',
+      role:state.user.role,
+      store,category,date,
+      inputBy:state.user.nama||state.user.username||'AREA MANAGER',
+      photos
+    });
+    toast(result.message||'Data Audit berhasil disimpan.');
+    resetDataAuditForm();
+    await loadDataAuditHistory();
+  }catch(err){
+    toast('Gagal menyimpan Data Audit: '+(err.message||err));
+  }finally{
+    showLoading(false);
+    if(button)button.disabled=false;
+  }
+}
+
+async function searchDataAuditHistory(){ await loadDataAuditHistory(); }
+function resetDataAuditFilters(){
+  ['dataAuditFilterStore','dataAuditFilterCategory','dataAuditFilterFrom','dataAuditFilterTo'].forEach(id=>{
+    const el=document.getElementById(id);if(el)el.value='';
+  });
+  loadDataAuditHistory();
+}
+
+async function loadDataAuditHistory(){
+  const list=document.getElementById('dataAuditHistoryList');
+  const info=document.getElementById('dataAuditHistoryInfo');
+  if(!list)return;
+  list.innerHTML='<div class="empty">Memuat histori Data Audit...</div>';
+  try{
+    const params={
+      store:document.getElementById('dataAuditFilterStore')?.value||'',
+      category:document.getElementById('dataAuditFilterCategory')?.value||'',
+      from:document.getElementById('dataAuditFilterFrom')?.value||'',
+      to:document.getElementById('dataAuditFilterTo')?.value||'',
+      limit:500
+    };
+    const result=await apiGet('dataAuditHistory',params);
+    __dataAuditHistoryCache=Array.isArray(result.data)?result.data:[];
+    renderDataAuditHistory();
+    if(info)info.textContent='Menampilkan '+__dataAuditHistoryCache.length+' foto audit sesuai filter.';
+  }catch(err){
+    list.innerHTML='<div class="empty">Gagal memuat histori: '+escapeHtml(err.message||err)+'</div>';
+    if(info)info.textContent='Periksa koneksi dan deployment backend.';
+  }
+}
+
+function renderDataAuditHistory(){
+  const list=document.getElementById('dataAuditHistoryList');
+  if(!list)return;
+  const rows=__dataAuditHistoryCache||[];
+  if(!rows.length){list.innerHTML='<div class="empty">Tidak ada histori Data Audit untuk filter yang dipilih.</div>';return;}
+  const groups={};
+  rows.forEach(row=>{
+    const key=String(row.auditId||[row.store,row.category,row.date].join('|'));
+    if(!groups[key])groups[key]={auditId:key,store:row.store,category:row.category,date:row.date,inputBy:row.inputBy,photos:[]};
+    groups[key].photos.push(row);
+  });
+  list.innerHTML=Object.values(groups).map(group=>`
+    <article class="data-audit-history-card">
+      <div class="data-audit-history-head">
+        <div><strong>${escapeHtml(group.store||'-')} · ${escapeHtml(group.category||'-')}</strong>
+          <div class="small">${escapeHtml(formatDateWIB(group.date||''))} · ${group.photos.length} foto · Input: ${escapeHtml(group.inputBy||'-')}</div>
+        </div>
+        <span class="badge badge-done">${group.photos.length} FOTO</span>
+      </div>
+      <div class="data-audit-gallery">
+        ${group.photos.map(photo=>`<button type="button" class="data-audit-thumb-button" onclick="openDataAuditImage('${escapeAttr(photo.previewUrl||photo.fileUrl||'')}')"><img src="${escapeAttr(photo.previewUrl||photo.fileUrl||'')}" alt="${escapeAttr(photo.fileName||'Foto audit')}" loading="lazy"><small>${escapeHtml(photo.fileName||'Foto audit')}</small></button>`).join('')}
+      </div>
+    </article>`).join('');
+}
+
+function openDataAuditImage(url){
+  if(!url)return;
+  const modal=document.getElementById('dataAuditImageModal');
+  const img=document.getElementById('dataAuditImageLarge');
+  if(!modal||!img)return;
+  img.src=url;modal.classList.remove('hidden');
+}
+function closeDataAuditImage(){
+  const modal=document.getElementById('dataAuditImageModal');
+  const img=document.getElementById('dataAuditImageLarge');
+  if(modal)modal.classList.add('hidden');
+  if(img)img.removeAttribute('src');
 }
 </script>
 
