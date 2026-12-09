@@ -1168,6 +1168,11 @@ button.btn:not(:disabled):hover{filter:saturate(1.12);box-shadow:0 7px 15px rgba
             <label>TANGGAL AUDIT *</label>
             <input id="dataAuditDate" type="date">
           </div>
+          <div class="field">
+            <label>PERIODE DATA AUDIT *</label>
+            <input id="dataAuditPeriod" type="month">
+            <div class="small">Pilih bulan laporan audit yang didokumentasikan.</div>
+          </div>
           <div class="field full-row">
             <label>FOTO / SCREENSHOT AUDIT *</label>
             <div class="filebox">
@@ -6147,9 +6152,11 @@ function resetDataAuditForm(){
   const store=document.getElementById('dataAuditStore');
   const category=document.getElementById('dataAuditCategory');
   const date=document.getElementById('dataAuditDate');
+  const period=document.getElementById('dataAuditPeriod');
   if(store)store.value='';
   if(category)category.value='DINNERWARE';
   if(date)date.value=todayISO();
+  if(period)period.value='';
   clearDataAuditPhotos();
 }
 
@@ -6175,8 +6182,10 @@ async function saveDataAudit(){
   const store=document.getElementById('dataAuditStore')?.value||'';
   const category=document.getElementById('dataAuditCategory')?.value||'';
   const date=document.getElementById('dataAuditDate')?.value||'';
+  const period=document.getElementById('dataAuditPeriod')?.value||'';
   if(!store){toast('Pilih Store terlebih dahulu.');return;}
   if(!date){toast('Tanggal audit wajib diisi.');return;}
+  if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(period)){toast('Pilih Periode Data Audit (bulan dan tahun).');return;}
   if(!__dataAuditSelectedFiles.length){toast('Pilih minimal satu foto atau screenshot.');return;}
   if(!isAM()){toast('Input Data Audit hanya dapat dilakukan oleh AM / ADMIN. Silakan verifikasi melalui Admin Control.');return;}
   const button=document.getElementById('dataAuditSaveBtn');
@@ -6188,7 +6197,7 @@ async function saveDataAudit(){
     const result=await apiPost({
       action:'saveDataAudit',
       role:state.user.role,
-      store,category,date,
+      store,category,date,period,
       inputBy:state.user.nama||state.user.username||'AREA MANAGER',
       photos
     });
@@ -6234,6 +6243,14 @@ async function loadDataAuditHistory(){
   }
 }
 
+function dataAuditPeriodLabel(value){
+  const raw=String(value||'').trim();
+  if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(raw))return 'Belum dicatat';
+  const parts=raw.split('-');
+  const names=['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
+  return names[Number(parts[1])-1]+' '+parts[0];
+}
+
 function renderDataAuditHistory(){
   const list=document.getElementById('dataAuditHistoryList');
   if(!list)return;
@@ -6242,14 +6259,14 @@ function renderDataAuditHistory(){
   const groups={};
   rows.forEach(row=>{
     const key=String(row.auditId||[row.store,row.category,row.date].join('|'));
-    if(!groups[key])groups[key]={auditId:key,store:row.store,category:row.category,date:row.date,inputBy:row.inputBy,photos:[]};
+    if(!groups[key])groups[key]={auditId:key,store:row.store,category:row.category,date:row.date,period:row.period||'',inputBy:row.inputBy,photos:[]};
     groups[key].photos.push(row);
   });
   list.innerHTML=Object.values(groups).map(group=>`
     <article class="data-audit-history-card">
       <div class="data-audit-history-head">
         <div><strong>${escapeHtml(group.store||'-')} · ${escapeHtml(group.category||'-')}</strong>
-          <div class="small">${escapeHtml(formatDateWIB(group.date||''))} · ${group.photos.length} foto · Input: ${escapeHtml(group.inputBy||'-')}</div>
+          <div class="small">Periode Audit: <strong>${escapeHtml(dataAuditPeriodLabel(group.period))}</strong> · Tanggal Audit: ${escapeHtml(formatDateWIB(group.date||''))} · ${group.photos.length} foto · Input: ${escapeHtml(group.inputBy||'-')}</div>
         </div>
         <span class="badge badge-done">${group.photos.length} FOTO</span>
       </div>
