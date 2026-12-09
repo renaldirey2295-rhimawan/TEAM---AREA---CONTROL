@@ -735,6 +735,7 @@ button.btn:not(:disabled):hover{filter:saturate(1.12);box-shadow:0 7px 15px rgba
 
       <div class="card" id="salesComparisonCard" style="margin-top:16px">
         <div class="card-head"><div><h3>📊 Sales Pembanding</h3><div class="small">Bandingkan SALES NETT dan TARGET dari dua bulan pilihan. Bulan yang sudah selesai memakai data penuh; bulan berjalan memakai MTD.</div><div class="small" id="salesComparisonPeriod" style="margin-top:5px;font-weight:600"></div></div></div>
+        <div style="display:flex;justify-content:flex-end;margin:10px 0"><button class="btn btn-light" onclick="openComparePresentation('sales')">⛶ Tampilkan Presentasi</button></div>
         <div class="form-grid" style="margin:12px 0 16px">
           <div class="field"><label>STORE</label><select id="salesComparisonStore"><option value="ALL">SEMUA STORE</option><option value="CITYWALK">CITYWALK</option>
               <option value="CITRA TOWER">CITRA TOWER</option>
@@ -872,6 +873,7 @@ button.btn:not(:disabled):hover{filter:saturate(1.12);box-shadow:0 7px 15px rgba
             <div class="small">Bandingkan total Waste antarbulan berdasarkan Store, kategori, dan item. Data dari beberapa periode dalam bulan yang sama akan dijumlahkan.</div>
           </div>
         </div>
+        <div style="display:flex;justify-content:flex-end;margin:10px 0"><button class="btn btn-light" onclick="openComparePresentation('waste')">⛶ Tampilkan Presentasi</button></div>
         <div class="form-grid" style="margin:12px 0">
           <div class="field">
             <label>BULAN PERTAMA</label>
@@ -1162,6 +1164,7 @@ button.btn:not(:disabled):hover{filter:saturate(1.12);box-shadow:0 7px 15px rgba
 
       <div class="card" style="margin-top:16px">
         <div class="card-head"><div><h3>📊 Compare Sold Out Berdasarkan Bulan</h3><div class="small">Bandingkan total hari Sold Out per material dan store antara dua bulan.</div></div></div>
+        <div style="display:flex;justify-content:flex-end;margin:10px 0"><button class="btn btn-light" onclick="openComparePresentation('soldout')">⛶ Tampilkan Presentasi</button></div>
         <div class="form-grid" style="margin:12px 0">
           <div class="field"><label>BULAN PERTAMA</label><input id="soCompareMonthA" type="month"></div>
           <div class="field"><label>BULAN KEDUA</label><input id="soCompareMonthB" type="month"></div>
@@ -2442,6 +2445,69 @@ function comparisonPercent(value){
   if(value===null || value===undefined || value==='')return '-';
   return (Number(value)*100).toLocaleString('id-ID',{minimumFractionDigits:1,maximumFractionDigits:1})+'%';
 }
+
+let __activeComparePresentation='sales';
+function __getComparePresentationSource(type){
+  if(type==='sales') return document.getElementById('salesComparisonCard');
+  if(type==='waste') return document.getElementById('wasteCompareSummary')?.closest('.card');
+  if(type==='soldout') return document.getElementById('soCompareSummary')?.closest('.card');
+  return null;
+}
+function openComparePresentation(type){
+  const overlay=document.getElementById('comparePptOverlay');
+  if(!overlay)return;
+  overlay.classList.add('active');
+  overlay.setAttribute('aria-hidden','false');
+  document.body.classList.add('compare-ppt-open');
+  switchComparePresentation(type||'sales');
+}
+function switchComparePresentation(type){
+  const source=__getComparePresentationSource(type);
+  const target=document.getElementById('comparePptSlide');
+  if(!source||!target){toast('Materi perbandingan belum tersedia. Jalankan Compare terlebih dahulu.');return;}
+  __activeComparePresentation=type;
+  const clone=source.cloneNode(true);
+  clone.removeAttribute('id');
+  clone.querySelectorAll('[id]').forEach(el=>el.removeAttribute('id'));
+  clone.querySelectorAll('button,input,select,textarea').forEach(el=>el.remove());
+  clone.querySelectorAll('.form-grid').forEach(el=>el.remove());
+  target.innerHTML='';
+  const title=document.createElement('div');
+  title.style.cssText='font-size:clamp(21px,2.2vw,34px);font-weight:900;letter-spacing:.4px;margin-bottom:15px;color:#fff';
+  title.textContent=type==='sales'?'SALES PERFORMANCE COMPARISON':type==='waste'?'WASTE PERFORMANCE COMPARISON':'SOLD OUT PERFORMANCE COMPARISON';
+  target.appendChild(title);
+  target.appendChild(clone);
+  const footer=document.getElementById('comparePptTitle');
+  if(footer)footer.textContent=title.textContent;
+}
+function closeComparePresentation(){
+  const overlay=document.getElementById('comparePptOverlay');
+  if(!overlay)return;
+  overlay.classList.remove('active');
+  overlay.setAttribute('aria-hidden','true');
+  document.body.classList.remove('compare-ppt-open');
+  if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});
+}
+async function toggleComparePresentationFullscreen(){
+  const overlay=document.getElementById('comparePptOverlay');
+  if(!overlay)return;
+  try{
+    if(!document.fullscreenElement) await overlay.requestFullscreen();
+    else await document.exitFullscreen();
+  }catch(err){toast('Fullscreen tidak tersedia pada browser ini.');}
+}
+document.addEventListener('keydown',function(e){
+  if(e.key==='Escape')closeComparePresentation();
+  if(e.key==='ArrowRight'&&document.getElementById('comparePptOverlay')?.classList.contains('active')){
+    const order=['sales','waste','soldout'];
+    switchComparePresentation(order[(order.indexOf(__activeComparePresentation)+1)%order.length]);
+  }
+  if(e.key==='ArrowLeft'&&document.getElementById('comparePptOverlay')?.classList.contains('active')){
+    const order=['sales','waste','soldout'];
+    switchComparePresentation(order[(order.indexOf(__activeComparePresentation)+2)%order.length]);
+  }
+});
+
 async function loadSalesComparison(){
   const body=$('salesComparisonBody');
   if(!body)return;
@@ -5554,6 +5620,30 @@ input,select,textarea{
  #presentationPrintArea,#presentationPrintArea *{visibility:visible!important}
  #presentationPrintArea{position:absolute;left:0;top:0;width:100%}
 }
+
+.compare-ppt-overlay{display:none;position:fixed;inset:0;z-index:99999;background:#102b4b;color:#fff;flex-direction:column;padding:16px 22px;box-sizing:border-box}
+.compare-ppt-overlay.active{display:flex}
+.compare-ppt-toolbar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:4px 2px 14px;border-bottom:1px solid rgba(255,255,255,.18)}
+.compare-ppt-brand{font-weight:800;letter-spacing:2px;font-size:13px;color:#b9d5f1}
+.compare-ppt-actions{display:flex;gap:8px;flex-wrap:wrap}
+.compare-ppt-actions button{border:1px solid rgba(255,255,255,.35);border-radius:8px;padding:9px 13px;background:rgba(255,255,255,.12);color:#fff;font-weight:700;cursor:pointer}
+.compare-ppt-actions button:hover{background:rgba(255,255,255,.24)}
+.compare-ppt-stage{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;padding:12px 0}
+.compare-ppt-slide{width:min(96vw,calc((100vh - 130px)*1.7778));height:min(calc(96vw / 1.7778),calc(100vh - 130px));min-height:300px;background:linear-gradient(135deg,#17395f,#244d77);border:1px solid rgba(255,255,255,.22);border-radius:14px;box-shadow:0 18px 55px rgba(0,0,0,.32);padding:clamp(14px,2.2vw,32px);box-sizing:border-box;overflow:auto;color:#f7fbff}
+.compare-ppt-slide .card{background:transparent!important;border:0!important;box-shadow:none!important;padding:0!important;margin:0!important;color:#f7fbff!important}
+.compare-ppt-slide .card-head h3,.compare-ppt-slide h3{color:#fff!important;font-size:clamp(17px,1.6vw,25px)!important}
+.compare-ppt-slide .small,.compare-ppt-slide label{color:#d2e1f1!important}
+.compare-ppt-slide .form-grid{display:none!important}
+.compare-ppt-slide .table-wrap{max-width:100%;overflow:auto;border-radius:9px;background:#fff;color:#24364b}
+.compare-ppt-slide table{min-width:0!important;width:100%!important;font-size:clamp(9px,.72vw,12px)!important}
+.compare-ppt-slide th{position:sticky;top:0;z-index:1}
+.compare-ppt-slide td,.compare-ppt-slide th{padding:8px 7px!important;white-space:normal!important}
+.compare-ppt-slide .stats,.compare-ppt-slide .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
+.compare-ppt-slide .stat{background:rgba(255,255,255,.13)!important;color:#fff!important;border:1px solid rgba(255,255,255,.2)!important}
+.compare-ppt-slide .stat .value,.compare-ppt-slide .stat .label{color:#fff!important}
+.compare-ppt-footer{display:flex;justify-content:space-between;gap:10px;padding:8px 2px 0;color:#c5d8eb;font-size:11px;font-weight:700;letter-spacing:.5px}
+body.compare-ppt-open{overflow:hidden}
+@media(max-width:700px){.compare-ppt-overlay{padding:9px}.compare-ppt-slide{width:100%;height:100%;min-height:0}.compare-ppt-toolbar{align-items:flex-start}.compare-ppt-footer{font-size:9px}}
 </style>
 
 <script id="v210-presentation-center-js">
@@ -5931,5 +6021,22 @@ function presentationKeyHandler(e){
 }
 </script>
 
+
+<div id="comparePptOverlay" class="compare-ppt-overlay" aria-hidden="true">
+  <div class="compare-ppt-toolbar">
+    <div class="compare-ppt-brand">SYSTEM AREA CONTROL · MONTHLY REVIEW</div>
+    <div class="compare-ppt-actions">
+      <button type="button" onclick="switchComparePresentation('sales')">SALES</button>
+      <button type="button" onclick="switchComparePresentation('waste')">WASTE</button>
+      <button type="button" onclick="switchComparePresentation('soldout')">SOLD OUT</button>
+      <button type="button" onclick="toggleComparePresentationFullscreen()">⛶ Fullscreen</button>
+      <button type="button" onclick="closeComparePresentation()">✕ Tutup</button>
+    </div>
+  </div>
+  <div class="compare-ppt-stage">
+    <div class="compare-ppt-slide" id="comparePptSlide"></div>
+  </div>
+  <div class="compare-ppt-footer"><span id="comparePptTitle">MONTHLY PERFORMANCE COMPARISON</span><span>Gunakan menu atas untuk berpindah materi</span></div>
+</div>
 </body>
 </html>
