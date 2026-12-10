@@ -1177,12 +1177,12 @@ button.btn:not(:disabled):hover{filter:saturate(1.12);box-shadow:0 7px 15px rgba
             <label>FOTO / SCREENSHOT AUDIT *</label>
             <div class="filebox">
               <div class="actions" style="margin-bottom:8px">
-                <button type="button" class="btn btn-light" onclick="document.getElementById('dataAuditPhotos').click()">🖼️ Pilih Foto / Screenshot</button>
+                <button type="button" class="btn btn-light" onclick="document.getElementById('dataAuditPhotos').click()">🖼️ Tambah Foto / Screenshot</button>
                 <button type="button" class="btn btn-light" onclick="clearDataAuditPhotos()">Hapus Pilihan</button>
               </div>
               <input id="dataAuditPhotos" type="file" accept="image/*" multiple onchange="previewDataAuditPhotos(this)" style="display:none">
               <div id="dataAuditPreview" class="data-audit-preview"></div>
-              <div id="dataAuditPhotoInfo" class="small">Belum ada foto dipilih. Kamu bisa memilih beberapa foto sekaligus.</div>
+              <div id="dataAuditPhotoInfo" class="small">Belum ada foto dipilih. Kamu bisa menambahkan foto secara bertahap, maksimal 20 foto.</div>
             </div>
           </div>
         </div>
@@ -6111,13 +6111,19 @@ function initDataAudit(){
 
 function previewDataAuditPhotos(input){
   const files=Array.from(input.files||[]);
-  if(files.length>20){
-    toast('Maksimal 20 foto dalam satu audit.');
+  if(!files.length)return;
+
+  // Tambahkan pilihan baru ke daftar sebelumnya, bukan menggantinya.
+  const combined=__dataAuditSelectedFiles.concat(files);
+  if(combined.length>20){
+    toast('Maksimal 20 foto dalam satu audit. Saat ini sudah ada '+__dataAuditSelectedFiles.length+' foto.');
     input.value='';
-    __dataAuditSelectedFiles=[];
-  }else{
-    __dataAuditSelectedFiles=files;
+    return;
   }
+
+  __dataAuditSelectedFiles=combined;
+  // Kosongkan input agar foto yang sama tetap bisa dipilih lagi bila diperlukan.
+  input.value='';
   renderDataAuditPhotoPreview();
 }
 
@@ -6138,7 +6144,7 @@ function renderDataAuditPhotoPreview(){
   });
   info.textContent=__dataAuditSelectedFiles.length
     ? __dataAuditSelectedFiles.length+' foto dipilih. Foto akan dikompres sebelum dikirim.'
-    : 'Belum ada foto dipilih. Kamu bisa memilih beberapa foto sekaligus.';
+    : 'Belum ada foto dipilih. Kamu bisa menambahkan foto secara bertahap, maksimal 20 foto.';
 }
 
 function clearDataAuditPhotos(){
