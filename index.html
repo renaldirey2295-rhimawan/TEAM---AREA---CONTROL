@@ -1195,7 +1195,10 @@ button.btn:not(:disabled):hover{filter:saturate(1.12);box-shadow:0 7px 15px rgba
       <div class="card" style="margin-top:16px">
         <div class="card-head">
           <div><h3>🔎 Histori Data Audit</h3><div class="small">Cari dokumentasi berdasarkan Store, kategori, dan rentang tanggal.</div></div>
-          <button class="btn btn-light" onclick="loadDataAuditHistory()">↻ Refresh</button>
+          <div class="actions" style="gap:8px">
+            <button class="btn btn-primary" type="button" onclick="generateDataAuditPresentation()">▣ Buat Presentasi Audit</button>
+            <button class="btn btn-light" onclick="loadDataAuditHistory()">↻ Refresh</button>
+          </div>
         </div>
         <div class="form-grid data-audit-filter">
           <div class="field"><label>STORE</label><select id="dataAuditFilterStore"><option value="">SEMUA STORE</option></select></div>
@@ -6116,6 +6119,67 @@ function presentationKeyHandler(e){
 /* DATA AUDIT FRONTEND — connected to Backend V8.9 DATA AUDIT */
 let __dataAuditSelectedFiles = [];
 let __dataAuditHistoryCache = [];
+
+async function generateDataAuditPresentation(){
+  const button=document.querySelector('#page-dataaudit button[onclick="generateDataAuditPresentation()"]');
+  const store=document.getElementById('dataAuditFilterStore')?.value||'';
+  const category=document.getElementById('dataAuditFilterCategory')?.value||'';
+  const from=document.getElementById('dataAuditFilterFrom')?.value||'';
+  const to=document.getElementById('dataAuditFilterTo')?.value||'';
+  if(button){button.disabled=true;button.textContent='⏳ Menyiapkan...';}
+  try{
+    const response=await apiGet('dataAuditHistory',{store:'',limit:5000});
+    let rows=Array.isArray(response.data)?response.data:(Array.isArray(response.rows)?response.rows:[]);
+    rows=rows.filter(row=>{
+      const rowStore=String(row.store||'').trim();
+      const rowCategory=String(row.category||'').trim().toUpperCase();
+      const date=presentationDateKey(row.date||'');
+      return (!store||canonicalStore(rowStore)===canonicalStore(store)) &&
+        (!category||rowCategory===category.toUpperCase()) &&
+        (!from||date>=from) && (!to||date<=to);
+    });
+    if(!rows.length){toast('Tidak ada foto Data Audit sesuai filter untuk dipresentasikan.');return;}
+    const groups={};
+    rows.forEach(row=>{
+      const rowStore=String(row.store||'STORE').trim();
+      const rowCategory=String(row.category||'LAINNYA').trim().toUpperCase();
+      const period=String(row.period||'').trim()||'UNRECORDED';
+      const key=[canonicalStore(rowStore),rowCategory,period].join('|');
+      if(!groups[key])groups[key]={store:rowStore,category:rowCategory,period,photos:[]};
+      groups[key].photos.push(row);
+    });
+    const slides=[];
+    slides.push(presentationSlide('DATA AUDIT','Dokumentasi foto audit berdasarkan filter histori yang dipilih.',
+      `<div class="presentation-grid">${presentationMetric('TOTAL FOTO',rows.length,'Foto yang masuk dalam presentasi')}${presentationMetric('STORE',store||'SEMUA STORE','Cakupan dokumentasi')}${presentationMetric('KATEGORI',category||'SEMUA KATEGORI','Jenis audit')}</div>`,
+      'DOKUMENTASI AUDIT STORE'));
+    Object.values(groups).forEach(group=>{
+      const photoHtml=group.photos.map((photo,index)=>{
+        const imageUrl=photo.previewUrl||photo.fileUrl||(photo.fileId?'https://drive.google.com/thumbnail?id='+encodeURIComponent(photo.fileId)+'&sz=w1600':'');
+        if(!imageUrl)return '';
+        const date=presentationDateKey(photo.date||'')||'-';
+        return `<div style="background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.16);border-radius:12px;padding:8px;break-inside:avoid"><img src="${escapeAttr(imageUrl)}" alt="Dokumentasi ${escapeAttr(group.category)}" style="width:100%;height:230px;object-fit:contain;background:#fff;border-radius:8px"><div style="font-size:11px;color:#dbeafe;margin-top:7px">${index+1}. ${escapeHtml(photo.fileName||'Foto audit')} · ${escapeHtml(date)}</div></div>`;
+      }).join('');
+      const periodLabel=group.period==='UNRECORDED'?'Periode belum dicatat':monthLabelForDeck(group.period);
+      const body=photoHtml?`<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin-top:18px">${photoHtml}</div><p class="presentation-note" style="margin-top:14px">${group.photos.length} foto · ${escapeHtml(group.store)} · ${escapeHtml(periodLabel)}</p>`:'<p class="presentation-note">Foto audit tidak memiliki tautan gambar yang dapat ditampilkan.</p>';
+      slides.push(presentationSlide('DATA AUDIT · '+escapeHtml(group.category),escapeHtml(group.store)+' · '+escapeHtml(periodLabel),body,'DOKUMENTASI AUDIT STORE'));
+    });
+    __presentationSlides=slides;
+    __presentationIndex=0;
+    const workspace=document.getElementById('presentationWorkspace');
+    if(workspace)workspace.classList.remove('hidden');
+    const title=document.getElementById('presentationDeckTitle');
+    const meta=document.getElementById('presentationDeckMeta');
+    if(title)title.textContent='DATA AUDIT PRESENTATION';
+    if(meta)meta.textContent=(store||'SEMUA STORE')+' · '+(category||'SEMUA KATEGORI')+' · '+rows.length+' foto';
+    renderPresentationSlide();
+    workspace?.scrollIntoView({behavior:'smooth',block:'start'});
+    toast('Presentasi Data Audit berhasil dibuat.');
+  }catch(error){
+    toast('Gagal membuat presentasi Data Audit: '+(error.message||error));
+  }finally{
+    if(button){button.disabled=false;button.textContent='▣ Buat Presentasi Audit';}
+  }
+}
 
 function initDataAudit(){
   const dateEl = document.getElementById('dataAuditDate');
