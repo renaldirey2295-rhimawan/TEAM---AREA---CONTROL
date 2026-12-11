@@ -5858,7 +5858,7 @@ async function generateIntegratedPresentation(){
       apiGet('soldoutSummary',{store:storeParam,from:rangeA.from,to:rangeA.to,limit:5000}),
       apiGet('soldoutSummary',{store:storeParam,from:rangeB.from,to:rangeB.to,limit:5000}),
       // Ambil histori Data Audit untuk ditampilkan sebagai dokumentasi foto.
-      apiGet('dataAuditHistory',{store:storeParam,limit:500})
+      apiGet('dataAuditHistory',{store:'',limit:5000})
     ];
     const results=await Promise.allSettled(tasks);
     const pick=i=>results[i].status==='fulfilled'?results[i].value:null;
@@ -5866,7 +5866,7 @@ async function generateIntegratedPresentation(){
     const wasteRM=pick(1)||{},wasteISP=pick(2)||{};
     const soldA=pick(3)||{},soldB=pick(4)||{};
     const auditResponse=pick(5)||{};
-    const auditRows=Array.isArray(auditResponse.data)?auditResponse.data:[];
+    const auditRows=Array.isArray(auditResponse.data)?auditResponse.data:(Array.isArray(auditResponse.rows)?auditResponse.rows:[]);
     const warnings=[];
     results.forEach((r,i)=>{if(r.status==='rejected')warnings.push(['Sales Comparison','Waste RM/WIP','Waste ISP','Sold Out '+monthLabel(monthA),'Sold Out '+monthLabel(monthB),'Data Audit'][i]+': '+(r.reason?.message||'gagal dimuat'));});
     const salesRows=Array.isArray(salesComparison.rows)?salesComparison.rows:[];
@@ -6008,7 +6008,7 @@ async function generateIntegratedPresentation(){
       ])+`<div class="presentation-list"><div><h3>TOP 10 HARI SOLD OUT · ${escapeHtml(monthLabel(monthA))}</h3>${soldRank(soldMetricsA.top,'days')}</div><div><h3>TOP 10 HARI SOLD OUT · ${escapeHtml(monthLabel(monthB))}</h3>${soldRank(soldMetricsB.top,'days')}</div><div><h3>TOP 10 FREKUENSI · ${escapeHtml(monthLabel(monthA))}</h3>${soldRank(soldMetricsA.frequent,'frequency')}</div><div><h3>TOP 10 FREKUENSI · ${escapeHtml(monthLabel(monthB))}</h3>${soldRank(soldMetricsB.frequent,'frequency')}</div></div>`));
 
     // DATA AUDIT: dokumentasi foto dikelompokkan menurut periode dan kategori.
-    const auditStoreRows=auditRows.filter(row=>canonicalStore(row.store||'')===canonicalStore(store));
+    const auditStoreRows=auditRows.filter(row=>store==='ALL'||canonicalStore(row.store||'')===canonicalStore(store));
     const auditPeriods=[monthA,monthB];
     let auditSlideCount=0;
     auditPeriods.forEach(periodValue=>{
