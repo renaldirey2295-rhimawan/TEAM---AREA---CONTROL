@@ -2548,11 +2548,48 @@ function openComparePresentation(type){
   document.body.classList.add('compare-ppt-open');
   switchComparePresentation(type||'sales');
 }
-function switchComparePresentation(type){
-  const source=__getComparePresentationSource(type);
+async function switchComparePresentation(type){
   const target=document.getElementById('comparePptSlide');
-  if(!source||!target){toast('Materi perbandingan belum tersedia. Jalankan Compare terlebih dahulu.');return;}
+  if(!target)return;
   __activeComparePresentation=type;
+  target.innerHTML='<div style="color:#fff;padding:24px;font-weight:700">Memuat materi '+escapeHtml(String(type).toUpperCase())+'...</div>';
+  const footer=document.getElementById('comparePptTitle');
+
+  if(type==='audit'){
+    try{
+      const store=document.getElementById('salesComparisonStore')?.value||'ALL';
+      const response=await apiGet('dataAuditHistory',{store:store==='ALL'?'':store,limit:5000});
+      const rows=Array.isArray(response.data)?response.data:[];
+      const filtered=store==='ALL'?rows:rows.filter(row=>canonicalStore(row.store||'')===canonicalStore(store));
+      const groups={};
+      filtered.forEach(row=>{
+        const category=String(row.category||'LAINNYA').trim().toUpperCase();
+        const period=String(row.period||'').trim()||'Belum dicatat';
+        const key=[row.store||'-',category,period].join('|');
+        if(!groups[key])groups[key]={store:row.store||'-',category,period,photos:[]};
+        groups[key].photos.push(row);
+      });
+      const title='DATA AUDIT · DOKUMENTASI STORE';
+      const sections=Object.values(groups).map(group=>{
+        const photos=group.photos.map((photo,index)=>{
+          const url=photo.previewUrl||dataAuditImageUrl(photo);
+          if(!url)return '';
+          return `<div style="background:#fff;border-radius:10px;padding:8px;color:#24364d;break-inside:avoid"><img src="${escapeAttr(url)}" alt="${escapeAttr(photo.fileName||'Foto audit')}" style="width:100%;height:220px;object-fit:contain;background:#f4f7fb;border-radius:7px"><div style="font-size:11px;font-weight:700;margin-top:7px">${index+1}. ${escapeHtml(photo.fileName||'Foto audit')} · ${escapeHtml(photo.date||'-')}</div></div>`;
+        }).join('');
+        return `<section style="margin:0 0 22px"><h2 style="font-size:20px;margin:0 0 5px;color:#fff">${escapeHtml(group.store)} · ${escapeHtml(group.category)}</h2><p style="color:#dbeafe;margin:0 0 12px;font-size:13px">Periode: ${escapeHtml(group.period)} · ${group.photos.length} foto</p><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px">${photos||'<p style="color:#fff">Tidak ada tautan foto yang dapat ditampilkan.</p>'}</div></section>`;
+      }).join('');
+      target.innerHTML=`<div style="font-size:clamp(21px,2.2vw,34px);font-weight:900;letter-spacing:.4px;margin-bottom:15px;color:#fff">${title}</div>${sections||`<div style="color:#fff;padding:24px;background:rgba(255,255,255,.08);border-radius:12px">Belum ada dokumentasi Data Audit untuk ${escapeHtml(store==='ALL'?'semua store':store)}.</div>`}`;
+      if(footer)footer.textContent=title;
+      return;
+    }catch(err){
+      target.innerHTML=`<div style="color:#fff;padding:24px">Gagal memuat Data Audit: ${escapeHtml(err.message||err)}</div>`;
+      if(footer)footer.textContent='DATA AUDIT';
+      return;
+    }
+  }
+
+  const source=__getComparePresentationSource(type);
+  if(!source){toast('Materi perbandingan belum tersedia. Jalankan Compare terlebih dahulu.');target.innerHTML='<div style="color:#fff;padding:24px">Materi belum tersedia. Jalankan Compare terlebih dahulu.</div>';return;}
   const clone=source.cloneNode(true);
   clone.removeAttribute('id');
   clone.querySelectorAll('[id]').forEach(el=>el.removeAttribute('id'));
@@ -2564,7 +2601,6 @@ function switchComparePresentation(type){
   title.textContent=type==='sales'?'SALES PERFORMANCE COMPARISON':type==='waste'?'WASTE PERFORMANCE COMPARISON':'SOLD OUT PERFORMANCE COMPARISON';
   target.appendChild(title);
   target.appendChild(clone);
-  const footer=document.getElementById('comparePptTitle');
   if(footer)footer.textContent=title.textContent;
 }
 function closeComparePresentation(){
@@ -2586,11 +2622,11 @@ async function toggleComparePresentationFullscreen(){
 document.addEventListener('keydown',function(e){
   if(e.key==='Escape')closeComparePresentation();
   if(e.key==='ArrowRight'&&document.getElementById('comparePptOverlay')?.classList.contains('active')){
-    const order=['sales','waste','soldout'];
+    const order=['sales','waste','soldout','audit'];
     switchComparePresentation(order[(order.indexOf(__activeComparePresentation)+1)%order.length]);
   }
   if(e.key==='ArrowLeft'&&document.getElementById('comparePptOverlay')?.classList.contains('active')){
-    const order=['sales','waste','soldout'];
+    const order=['sales','waste','soldout','audit'];
     switchComparePresentation(order[(order.indexOf(__activeComparePresentation)+2)%order.length]);
   }
 });
@@ -6425,6 +6461,7 @@ function closeDataAuditImage(){
       <button type="button" onclick="switchComparePresentation('sales')">SALES</button>
       <button type="button" onclick="switchComparePresentation('waste')">WASTE</button>
       <button type="button" onclick="switchComparePresentation('soldout')">SOLD OUT</button>
+      <button type="button" onclick="switchComparePresentation('audit')">DATA AUDIT</button>
       <button type="button" onclick="toggleComparePresentationFullscreen()">⛶ Fullscreen</button>
       <button type="button" onclick="closeComparePresentation()">✕ Tutup</button>
     </div>
