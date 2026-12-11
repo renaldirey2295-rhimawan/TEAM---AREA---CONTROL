@@ -5726,29 +5726,34 @@ input,select,textarea{
  #presentationPrintArea{position:absolute;left:0;top:0;width:100%}
 }
 
-.compare-ppt-overlay{display:none;position:fixed;inset:0;z-index:99999;background:#102b4b;color:#fff;flex-direction:column;padding:16px 22px;box-sizing:border-box}
+.compare-ppt-overlay{display:none;position:fixed;inset:0;width:100vw;height:100vh;height:100dvh;z-index:99999;background:#102b4b;color:#fff;flex-direction:column;padding:clamp(6px,1vw,14px);box-sizing:border-box;overflow:hidden}
 .compare-ppt-overlay.active{display:flex}
-.compare-ppt-toolbar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:4px 2px 14px;border-bottom:1px solid rgba(255,255,255,.18)}
-.compare-ppt-brand{font-weight:800;letter-spacing:2px;font-size:13px;color:#b9d5f1}
-.compare-ppt-actions{display:flex;gap:8px;flex-wrap:wrap}
-.compare-ppt-actions button{border:1px solid rgba(255,255,255,.35);border-radius:8px;padding:9px 13px;background:rgba(255,255,255,.12);color:#fff;font-weight:700;cursor:pointer}
+.compare-ppt-toolbar{display:flex;flex:0 0 auto;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:3px 2px 9px;border-bottom:1px solid rgba(255,255,255,.18)}
+.compare-ppt-brand{font-weight:800;letter-spacing:1.4px;font-size:clamp(11px,.9vw,14px);color:#b9d5f1}
+.compare-ppt-actions{display:flex;gap:7px;flex-wrap:wrap}
+.compare-ppt-actions button{border:1px solid rgba(255,255,255,.35);border-radius:8px;padding:clamp(7px,.7vw,10px) clamp(9px,.9vw,14px);background:rgba(255,255,255,.12);color:#fff;font-size:clamp(11px,.85vw,14px);font-weight:700;cursor:pointer}
 .compare-ppt-actions button:hover{background:rgba(255,255,255,.24)}
-.compare-ppt-stage{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;padding:12px 0}
-.compare-ppt-slide{width:min(96vw,calc((100vh - 130px)*1.7778));height:min(calc(96vw / 1.7778),calc(100vh - 130px));min-height:300px;background:linear-gradient(135deg,#17395f,#244d77);border:1px solid rgba(255,255,255,.22);border-radius:14px;box-shadow:0 18px 55px rgba(0,0,0,.32);padding:clamp(14px,2.2vw,32px);box-sizing:border-box;overflow:auto;color:#f7fbff}
-.compare-ppt-slide .card{background:transparent!important;border:0!important;box-shadow:none!important;padding:0!important;margin:0!important;color:#f7fbff!important}
-.compare-ppt-slide .card-head h3,.compare-ppt-slide h3{color:#fff!important;font-size:clamp(17px,1.6vw,25px)!important}
+.compare-ppt-stage{flex:1 1 auto;min-height:0;display:flex;align-items:stretch;justify-content:center;padding:clamp(5px,.7vw,10px) 0 0;overflow:hidden}
+.compare-ppt-slide{width:100%;height:100%;min-width:0;min-height:0;max-width:100%;max-height:100%;background:linear-gradient(135deg,#17395f,#244d77);border:1px solid rgba(255,255,255,.22);border-radius:10px;box-shadow:0 12px 32px rgba(0,0,0,.25);padding:clamp(12px,1.6vw,26px);box-sizing:border-box;overflow:auto;overscroll-behavior:contain;color:#f7fbff;scrollbar-width:thin}
+.compare-ppt-slide .card{background:transparent!important;border:0!important;box-shadow:none!important;padding:0!important;margin:0!important;color:#f7fbff!important;max-width:100%!important}
+.compare-ppt-slide .card-head h3,.compare-ppt-slide h3{color:#fff!important;font-size:clamp(16px,1.45vw,23px)!important;line-height:1.2!important}
 .compare-ppt-slide .small,.compare-ppt-slide label{color:#d2e1f1!important}
 .compare-ppt-slide .form-grid{display:none!important}
-.compare-ppt-slide .table-wrap{max-width:100%;overflow:auto;border-radius:9px;background:#fff;color:#24364b}
-.compare-ppt-slide table{min-width:0!important;width:100%!important;font-size:clamp(9px,.72vw,12px)!important}
-.compare-ppt-slide th{position:sticky;top:0;z-index:1}
-.compare-ppt-slide td,.compare-ppt-slide th{padding:8px 7px!important;white-space:normal!important}
-.compare-ppt-slide .stats,.compare-ppt-slide .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
+.compare-ppt-slide .table-wrap{width:100%;max-width:100%;overflow-x:auto;overflow-y:visible;border-radius:9px;background:#fff;color:#24364b}
+.compare-ppt-slide table{min-width:0!important;width:100%!important;max-width:100%!important;table-layout:fixed!important;font-size:clamp(10px,.82vw,13px)!important}
+.compare-ppt-slide th{position:static!important;top:auto;z-index:auto}
+.compare-ppt-slide td,.compare-ppt-slide th{padding:clamp(5px,.55vw,8px)!important;white-space:normal!important;overflow-wrap:anywhere!important;word-break:normal!important;line-height:1.25!important}
+.compare-ppt-slide .stats,.compare-ppt-slide .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(130px,100%),1fr));gap:10px}
 .compare-ppt-slide .stat{background:rgba(255,255,255,.13)!important;color:#fff!important;border:1px solid rgba(255,255,255,.2)!important}
 .compare-ppt-slide .stat .value,.compare-ppt-slide .stat .label{color:#fff!important}
-.compare-ppt-footer{display:flex;justify-content:space-between;gap:10px;padding:8px 2px 0;color:#c5d8eb;font-size:11px;font-weight:700;letter-spacing:.5px}
+.compare-ppt-slide img{max-width:100%!important;max-height:30vh;object-fit:contain}
+.compare-ppt-footer{display:flex;flex:0 0 auto;justify-content:space-between;gap:10px;padding:6px 2px 0;color:#c5d8eb;font-size:clamp(9px,.75vw,11px);font-weight:700;letter-spacing:.4px}
 body.compare-ppt-open{overflow:hidden}
-@media(max-width:700px){.compare-ppt-overlay{padding:9px}.compare-ppt-slide{width:100%;height:100%;min-height:0}.compare-ppt-toolbar{align-items:flex-start}.compare-ppt-footer{font-size:9px}}
+.compare-ppt-overlay:fullscreen{width:100vw;height:100vh;padding:8px}
+.compare-ppt-overlay:fullscreen .compare-ppt-stage{padding-top:6px}
+.compare-ppt-overlay:fullscreen .compare-ppt-slide{width:100%;height:100%;border-radius:6px}
+@media(max-width:700px){.compare-ppt-overlay{padding:7px}.compare-ppt-toolbar{align-items:flex-start}.compare-ppt-stage{padding-top:5px}.compare-ppt-slide{padding:10px}.compare-ppt-footer{font-size:9px}}
+@media(min-width:1200px) and (min-height:700px){.compare-ppt-slide{padding:clamp(20px,2vw,34px)}.compare-ppt-slide table{font-size:clamp(11px,.9vw,14px)!important}}
 </style>
 
 <script id="v210-presentation-center-js">
