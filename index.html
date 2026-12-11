@@ -5856,15 +5856,19 @@ async function generateIntegratedPresentation(){
       apiGet('wasteData',{store:storeParam,role:'PUBLIC',userStore:'',limit:5000,category:'RM/WIP'}),
       apiGet('wasteData',{store:storeParam,role:'PUBLIC',userStore:'',limit:5000,category:'ISP'}),
       apiGet('soldoutSummary',{store:storeParam,from:rangeA.from,to:rangeA.to,limit:5000}),
-      apiGet('soldoutSummary',{store:storeParam,from:rangeB.from,to:rangeB.to,limit:5000})
+      apiGet('soldoutSummary',{store:storeParam,from:rangeB.from,to:rangeB.to,limit:5000}),
+      // Ambil histori Data Audit untuk ditampilkan sebagai dokumentasi foto.
+      apiGet('dataAuditHistory',{store:storeParam,limit:500})
     ];
     const results=await Promise.allSettled(tasks);
     const pick=i=>results[i].status==='fulfilled'?results[i].value:null;
     const salesComparison=pick(0)||{};
     const wasteRM=pick(1)||{},wasteISP=pick(2)||{};
     const soldA=pick(3)||{},soldB=pick(4)||{};
+    const auditResponse=pick(5)||{};
+    const auditRows=Array.isArray(auditResponse.data)?auditResponse.data:[];
     const warnings=[];
-    results.forEach((r,i)=>{if(r.status==='rejected')warnings.push(['Sales Comparison','Waste RM/WIP','Waste ISP','Sold Out '+monthLabel(monthA),'Sold Out '+monthLabel(monthB)][i]+': '+(r.reason?.message||'gagal dimuat'));});
+    results.forEach((r,i)=>{if(r.status==='rejected')warnings.push(['Sales Comparison','Waste RM/WIP','Waste ISP','Sold Out '+monthLabel(monthA),'Sold Out '+monthLabel(monthB),'Data Audit'][i]+': '+(r.reason?.message||'gagal dimuat'));});
     const salesRows=Array.isArray(salesComparison.rows)?salesComparison.rows:[];
     // Per-store mode must use the matching store row, never GRAND TOTAL.
     const salesSelectedRow=salesRows.find(row=>{
@@ -6002,6 +6006,32 @@ async function generateIntegratedPresentation(){
         metricCompare('CRITICAL',Number(soldSummaryA.critical||0),Number(soldSummaryB.critical||0),presentationNumber),
         metricCompare('DATA DETAIL',soldMetricsA.records,soldMetricsB.records,presentationNumber)
       ])+`<div class="presentation-list"><div><h3>TOP 10 HARI SOLD OUT · ${escapeHtml(monthLabel(monthA))}</h3>${soldRank(soldMetricsA.top,'days')}</div><div><h3>TOP 10 HARI SOLD OUT · ${escapeHtml(monthLabel(monthB))}</h3>${soldRank(soldMetricsB.top,'days')}</div><div><h3>TOP 10 FREKUENSI · ${escapeHtml(monthLabel(monthA))}</h3>${soldRank(soldMetricsA.frequent,'frequency')}</div><div><h3>TOP 10 FREKUENSI · ${escapeHtml(monthLabel(monthB))}</h3>${soldRank(soldMetricsB.frequent,'frequency')}</div></div>`));
+
+    // DATA AUDIT: dokumentasi foto dikelompokkan menurut periode dan kategori.
+    const auditStoreRows=auditRows.filter(row=>canonicalStore(row.store||'')===canonicalStore(store));
+    const auditPeriods=[monthA,monthB];
+    let auditSlideCount=0;
+    auditPeriods.forEach(periodValue=>{
+      ['PRODUCT','DINNERWARE'].forEach(auditCategory=>{
+        const photos=auditStoreRows.filter(row=>String(row.period||'').trim()===periodValue && String(row.category||'').trim().toUpperCase()===auditCategory);
+        if(!photos.length)return;
+        auditSlideCount++;
+        const photoHtml=photos.map((photo,index)=>{
+          const imageUrl=photo.previewUrl||photo.fileUrl||(photo.fileId?'https://drive.google.com/thumbnail?id='+encodeURIComponent(photo.fileId)+'&sz=w1600':'');
+          if(!imageUrl)return '';
+          return `<div style="background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.16);border-radius:12px;padding:8px;break-inside:avoid"><img src="${escapeAttr(imageUrl)}" alt="Dokumentasi ${escapeAttr(auditCategory)}" style="width:100%;height:230px;object-fit:contain;background:#fff;border-radius:8px"><div style="font-size:11px;color:#dbeafe;margin-top:7px">${index+1}. ${escapeHtml(photo.fileName||'Foto audit')} · ${escapeHtml(presentationDateKey(photo.date)||'-')}</div></div>`;
+        }).join('');
+        const auditBody=photoHtml
+          ? `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin-top:18px">${photoHtml}</div><p class="presentation-note" style="margin-top:14px">${photos.length} foto dokumentasi · Store ${escapeHtml(store)} · Periode ${escapeHtml(monthLabel(periodValue))}</p>`
+          : '<p class="presentation-note">Foto audit tidak memiliki tautan gambar yang dapat ditampilkan.</p>';
+        slides.push(presentationSlide('DATA AUDIT · '+auditCategory,escapeHtml(monthLabel(periodValue))+' · '+escapeHtml(store),auditBody,'DOKUMENTASI AUDIT STORE'));
+      });
+    });
+    if(!auditSlideCount){
+      slides.push(presentationSlide('DATA AUDIT','Dokumentasi foto audit untuk '+escapeHtml(store),
+        `<div class="presentation-grid">${presentationMetric('FOTO AUDIT','0','Tidak ada foto pada periode '+escapeHtml(monthLabel(monthA))+' dan '+escapeHtml(monthLabel(monthB)))}${presentationMetric('KATEGORI','PRODUCT & DINNERWARE','Dokumentasi berdasarkan kategori audit')}</div><p class="presentation-note" style="margin-top:18px">Belum ada dokumentasi Data Audit untuk store dan periode yang dipilih.</p>`,
+        'DOKUMENTASI AUDIT STORE'));
+    }
 
     slides.push(presentationSlide('OPERATIONAL ACTION PLAN','Gunakan perubahan antarbulan untuk menentukan fokus tindak lanjut.',
       `<div class="presentation-list">
